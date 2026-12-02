@@ -13,7 +13,7 @@ END = "<!-- changelog:entries:end -->"
 
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], text=True).strip()
+    return subprocess.run(["git", *args], text=True, capture_output=True, check=True).stdout.strip()
 
 
 def entries_changed(base: str, head: str) -> list[str]:

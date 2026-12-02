@@ -61,6 +61,12 @@ class ChangelogTest(unittest.TestCase):
         repeated = self.run_script("release-notes", "--tag", "v1.2.0", "--existing", str(existing))
         self.assertEqual(repeated.count("# second"), 1)
 
+    def test_release_requires_a_new_entry(self) -> None:
+        (self.root / "README.md").write_text("changed without an entry\n")
+        self.commit("no entry")
+        self.git("tag", "v1.1.0")
+        self.run_script("release-notes", "--tag", "v1.1.0", success=False)
+
 
 if __name__ == "__main__":
     unittest.main()
