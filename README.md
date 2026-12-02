@@ -1,6 +1,6 @@
 # WPEssential Pro
 
-**2026-12-02 — Custom Code Pro planning:** The Free plugin is moving existing snippets into an independent Custom Code module. [The Pro AI-Native plan](docs/CUSTOM-CODE-PRO-AI-NATIVE-PLAN-V1.md) defines premium workflow, approval, audit and rollback stages. No Pro executor or released feature is claimed.
+**2026-12-02 — Custom Code ownership:** Custom Code, including its planned editor, workflow and AI-Native features, belongs entirely to the Free plugin. Pro has no Custom Code extension or entitlement split.
 
 Premium module add-on for the [WPEssential](https://github.com/Vertex-Systems-Network/wpessential) WordPress platform.
 The WordPress plugin header declares `Requires Plugins: wpessential`: Pro never runs without the Free plugin.
