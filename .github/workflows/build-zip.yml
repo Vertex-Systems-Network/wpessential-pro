@@ -13,6 +13,12 @@ on:
   push:
     tags:
       - 'v*'
+  release:
+    types: [published]
+
+concurrency:
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -27,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check out WPEssential Free
@@ -96,6 +103,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "WPEssential Pro $GITHUB_REF_NAME"
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/existing-notes.md" 2>/dev/null; then
+            : > "$RUNNER_TEMP/existing-notes.md"
+          fi
+          python3 tools/changelog.py release-notes --tag "$GITHUB_REF_NAME" --existing "$RUNNER_TEMP/existing-notes.md" > "$RUNNER_TEMP/release-notes.md"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
           gh release upload "$GITHUB_REF_NAME" artifacts/wpessential-pro.zip artifacts/wpessential-pro.zip.sha256 --clobber --repo "$GITHUB_REPOSITORY"
