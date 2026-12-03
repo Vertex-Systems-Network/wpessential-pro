@@ -37,7 +37,15 @@ final readonly class RelationDiagnosticsAbilityHandler implements AbilityHandler
 		$definitions = $definitionId === null
 			? $this->ownedDefinitions()
 			: [ $this->owned( $definitionId ) ];
-		$relations   = array_map( $this->diagnose( ... ), $definitions );
+		$edgeCounts  = null;
+		if ( $this->gateway instanceof WpdbRelationEdgeGateway ) {
+			try {
+				$edgeCounts = $this->gateway->countsForRelations( array_map( static fn ( Definition $definition ): string => $definition->id, $definitions ) );
+			} catch ( Throwable ) {
+				$edgeCounts = null;
+			}
+		}
+		$relations = array_map( fn ( Definition $definition ): array => $this->diagnose( $definition, $edgeCounts ), $definitions );
 		$unhealthy   = count(
 			array_filter(
 				$relations,
@@ -72,8 +80,8 @@ final readonly class RelationDiagnosticsAbilityHandler implements AbilityHandler
 		return $definitions;
 	}
 
-	/** @return array<string,mixed> */
-	private function diagnose( Definition $definition ): array {
+	/** @param null|array<string,int> $edgeCounts @return array<string,mixed> */
+	private function diagnose( Definition $definition, ?array $edgeCounts ): array {
 		$issues     = [];
 		$normalized = null;
 		try {
@@ -129,9 +137,17 @@ final readonly class RelationDiagnosticsAbilityHandler implements AbilityHandler
 		}
 
 		$edgeRevision = null;
+		$edgeCount    = $edgeCounts[ $definition->id ] ?? null;
 		if ( $this->gateway instanceof WpdbRelationEdgeGateway ) {
 			try {
 				$edgeRevision = $this->gateway->revision( $definition->id );
+				if ( ! array_key_exists( $definition->id, $edgeCounts ?? [] ) ) {
+					$issues[] = $this->issue(
+						'relation.diagnostics.edge-count-unavailable',
+						'persistence.edge_count',
+						'Relation edge count could not be read in the current storage scope.',
+					);
+				}
 			} catch ( Throwable $error ) {
 				$issues[] = $this->issue(
 					'relation.diagnostics.persistence-error',
@@ -170,6 +186,7 @@ final readonly class RelationDiagnosticsAbilityHandler implements AbilityHandler
 			'persistence'         => [
 				'available'     => $this->gateway instanceof WpdbRelationEdgeGateway,
 				'edge_revision' => $edgeRevision,
+				'edge_count'    => $edgeCount,
 			],
 			'issues'              => $issues,
 		];
