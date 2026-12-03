@@ -1873,13 +1873,14 @@ function wirePreview(
 					authoredSources?.get( column.key ) ?? null;
 				const fullText = row[ column.key ] ?? '';
 				const maxCharacters = authoredSource?.layout?.max_characters;
+				const characters = Array.from( fullText );
 				if (
 					typeof maxCharacters === 'number' &&
 					Number.isInteger( maxCharacters ) &&
 					maxCharacters > 0 &&
-					fullText.length > maxCharacters
+					characters.length > maxCharacters
 				) {
-					display.textContent = `${ fullText.slice( 0, maxCharacters ) }…`;
+					display.textContent = `${ characters.slice( 0, maxCharacters ).join( '' ) }…`;
 					display.title = fullText;
 				} else {
 					display.textContent = fullText;
