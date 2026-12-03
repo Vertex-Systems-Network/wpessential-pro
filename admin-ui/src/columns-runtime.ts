@@ -45,6 +45,7 @@ type AuthoredColumnSource = {
 	owner: string;
 	reference: string;
 	format: string;
+	layout?: JsonObject;
 };
 type BulkTarget = {
 	column: PreviewColumn;
@@ -842,10 +843,17 @@ function authoredSourceByColumnKey(
 		) {
 			return null;
 		}
+		let layout: JsonObject | undefined;
+		try {
+			layout = readColumnLayout( card );
+		} catch {
+			return null;
+		}
 		sources.set( identity.key, {
 			owner: source.owner,
 			reference: source.reference,
 			format: formatSelect.value,
+			...( layout ? { layout } : {} ),
 		} );
 	}
 	return sources;
@@ -1861,11 +1869,23 @@ function wirePreview(
 			for ( const column of result.columns ) {
 				const cell = document.createElement( 'td' );
 				const display = document.createElement( 'span' );
-				display.textContent = row[ column.key ] ?? '';
-				cell.append( display );
-
 				const authoredSource =
 					authoredSources?.get( column.key ) ?? null;
+				const fullText = row[ column.key ] ?? '';
+				const maxCharacters = authoredSource?.layout?.max_characters;
+				if (
+					typeof maxCharacters === 'number' &&
+					Number.isInteger( maxCharacters ) &&
+					maxCharacters > 0 &&
+					fullText.length > maxCharacters
+				) {
+					display.textContent = `${ fullText.slice( 0, maxCharacters ) }…`;
+					display.title = fullText;
+				} else {
+					display.textContent = fullText;
+				}
+				cell.append( display );
+
 				const metadata =
 					authoredSource?.owner === 'fields'
 						? fieldsMetadata.get( authoredSource.reference ) ?? null
