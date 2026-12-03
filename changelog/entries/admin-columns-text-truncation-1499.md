@@ -10,3 +10,8 @@
 
 - Preview presentation only; underlying values and Fields write payloads remain unchanged.
 - Does not add HTML rendering, export behavior, or new data sources.
+
+
+#### Exact-head E2E follow-up
+
+- Canonicalize object key order in JSON-backed Site Kit payload comparisons so the reload audit checks saved values rather than serialization order.
