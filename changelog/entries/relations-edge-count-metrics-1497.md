@@ -10,3 +10,8 @@
 
 - Read-only count metric; no deletion, repair, bulk mutation, or option authoring was added.
 - Remaining #1497 options stay blocked until their owning runtime services exist.
+
+
+#### Exact-head E2E follow-up
+
+- Canonicalize object key order in JSON-backed Site Kit payload comparisons so the reload audit checks saved values rather than serialization order.

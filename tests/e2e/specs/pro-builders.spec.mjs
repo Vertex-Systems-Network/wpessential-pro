@@ -177,7 +177,17 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
 
 test('Site Kit: every tab saves and reaches the front end', async ({ page, audit, anon }) => {
   // The controls write each setting as JSON into a hidden values[...] field; that payload is what must survive.
-  const payload = (form) => form.locator('input[type=hidden][name^="values["], input[name^="snippets["]').evaluateAll((list) => Object.fromEntries(list.filter((el) => el.type !== 'checkbox' || el.checked).map((el) => [el.name, el.value])));
+  const payload = (form) => form.locator('input[type=hidden][name^="values["], input[name^="snippets["]').evaluateAll((list) => {
+    const canonical = (value) => {
+      try {
+        const parsed = JSON.parse(value);
+        if (!parsed || typeof parsed !== 'object') return value;
+        const sort = (item) => Array.isArray(item) ? item.map(sort) : item && typeof item === 'object' ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, sort(item[key])])) : item;
+        return JSON.stringify(sort(parsed));
+      } catch { return value; }
+    };
+    return Object.fromEntries(list.filter((el) => el.type !== 'checkbox' || el.checked).map((el) => [el.name, canonical(el.value)]));
+  });
   const formOf = () => page.locator('form:visible').filter({ has: page.getByRole('button', { name: /Save (changes|snippets)/ }) }).first();
   await openAdmin(page, 'wpessential-site-kit');
   const tabs = await page.locator('[data-wpe-tab]').evaluateAll((list) => list.map((tab) => [tab.dataset.wpeTab, tab.textContent.trim()]));
