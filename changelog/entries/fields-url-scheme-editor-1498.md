@@ -10,3 +10,8 @@
 
 - No new URL execution, link rendering, or REST schema behavior.
 - The existing `FieldValueNormalizer` remains the authority when values are stored.
+
+
+#### Exact-head E2E follow-up
+
+- Canonicalize object key order in JSON-backed Site Kit payload comparisons so the reload audit checks saved values rather than serialization order.
