@@ -1,0 +1,12 @@
+# Fields URL allowed-scheme editor
+
+## Changed
+
+- Exposed the existing `allowed_schemes` runtime setting for URL fields in the Fields editor.
+- Validate one to eight unique URI scheme tokens in the browser and block save while the authored list is invalid.
+- Default new or unset URL settings to the runtime's existing `http` and `https` policy.
+
+## Scope
+
+- No new URL execution, link rendering, or REST schema behavior.
+- The existing `FieldValueNormalizer` remains the authority when values are stored.
