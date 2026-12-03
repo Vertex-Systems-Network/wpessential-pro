@@ -417,8 +417,8 @@ function textToSchemes( input: string ): string[] | null {
 		.filter( ( scheme ) => scheme !== '' );
 	if (
 		schemes.length === 0 ||
-		schemes.length > 8 ||
-		schemes.some( ( scheme ) => ! /^[a-z][a-z0-9+.-]{0,31}$/.test( scheme ) ) ||
+		schemes.length > 2 ||
+		schemes.some( ( scheme ) => ! [ 'http', 'https' ].includes( scheme ) ) ||
 		new Set( schemes ).size !== schemes.length
 	) {
 		return null;
@@ -558,7 +558,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 				settings.allowed_schemes = parsed;
 			}
 		} );
-		grid.append( labelled( 'Allowed URL schemes', schemes, 'One per line (or comma-separated). Use 1–8 unique scheme names, such as http, https, mailto, or ftp.' ) );
+		grid.append( labelled( 'Allowed URL schemes', schemes, 'Choose only the certified http and https schemes; use one or both.' ) );
 	}
 	if ( type === 'number' || type === 'range' ) {
 		bindTick( 'integer', 'Whole numbers only', settings.integer === true, setting( 'integer' ) );

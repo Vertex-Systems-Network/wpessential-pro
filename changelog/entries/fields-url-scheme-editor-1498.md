@@ -3,7 +3,7 @@
 ## Changed
 
 - Exposed the existing `allowed_schemes` runtime setting for URL fields in the Fields editor.
-- Validate one to eight unique URI scheme tokens in the browser and block save while the authored list is invalid.
+- Validate one or two certified URI scheme tokens in the browser and block save while the authored list is invalid.
 - Default new or unset URL settings to the runtime's existing `http` and `https` policy.
 
 ## Scope
