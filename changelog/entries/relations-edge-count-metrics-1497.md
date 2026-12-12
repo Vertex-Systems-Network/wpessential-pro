@@ -18,4 +18,4 @@
 
 ## CI
 
-- Set and report the local Pro trial entitlement before the Free + Pro WordPress audit so premium admin routes are tested with the intended trial state.
+- Set and report the local Pro trial entitlement and compatibility preflight before the Free + Pro WordPress audit so premium admin routes are tested with the intended trial state.
