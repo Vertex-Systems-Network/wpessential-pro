@@ -185,18 +185,24 @@ final readonly class AdminColumnsViewDefinitionNormalizer {
 		return $value;
 	}
 
-	/** @return array{width:?int,min_width:?int,max_width:?int,alignment:string,responsive_priority:int,sticky:bool} */
+	/** @return array{width:?int,min_width:?int,max_width:?int,max_characters:?int,alignment:string,responsive_priority:int,sticky:bool} */
 	private function columnLayout( mixed $value, int $index ): array {
 		$value = $this->objectMap( $value, sprintf( 'Column %d layout', $index ) );
 		$this->assertKnownKeys(
 			$value,
-			[ 'width', 'min_width', 'max_width', 'alignment', 'responsive_priority', 'sticky' ],
+			[ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority', 'sticky' ],
 			sprintf( 'Column %d layout', $index ),
 		);
 
 		$width = $this->nullableBoundedInt( $value['width'] ?? null, 40, 2000, sprintf( 'Column %d width', $index ) );
 		$min   = $this->nullableBoundedInt( $value['min_width'] ?? null, 40, 2000, sprintf( 'Column %d min_width', $index ) );
 		$max   = $this->nullableBoundedInt( $value['max_width'] ?? null, 40, 2000, sprintf( 'Column %d max_width', $index ) );
+		$maxCharacters = $this->nullableBoundedInt(
+			$value['max_characters'] ?? null,
+			1,
+			500,
+			sprintf( 'Column %d max_characters', $index ),
+		);
 		if ( $min !== null && $max !== null && $min > $max ) {
 			throw new InvalidArgumentException( sprintf( 'Column %d min_width cannot exceed max_width.', $index ) );
 		}
@@ -217,6 +223,7 @@ final readonly class AdminColumnsViewDefinitionNormalizer {
 			'width'               => $width,
 			'min_width'           => $min,
 			'max_width'           => $max,
+			'max_characters'      => $maxCharacters,
 			'alignment'           => $alignment,
 			'responsive_priority' => $priority,
 			'sticky'              => $this->boolean( $value['sticky'] ?? false, sprintf( 'Column %d sticky', $index ) ),
