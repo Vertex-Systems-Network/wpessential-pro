@@ -15,3 +15,7 @@
 #### Exact-head E2E follow-up
 
 - Canonicalize object key order in JSON-backed Site Kit payload comparisons so the reload audit checks saved values rather than serialization order.
+
+## CI
+
+- Set and verify the local Pro trial entitlement before the Free + Pro WordPress audit so premium admin routes are tested with the intended trial state.
