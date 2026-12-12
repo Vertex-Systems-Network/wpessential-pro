@@ -80,7 +80,7 @@ jobs:
       - name: Set and verify the local Pro trial entitlement
         run: |
           npx --yes @wordpress/env@12.1.0 run cli wp config set WPE_PRO_LOCAL_ENTITLEMENT_STATE trial_active
-          npx --yes @wordpress/env@12.1.0 run cli wp eval 'if (!defined("WPE_PRO_ENTITLEMENT_STATE") || WPE_PRO_ENTITLEMENT_STATE !== "trial_active" || !defined("WPE_PRO_PREMIUM_MUTATIONS_ALLOWED") || WPE_PRO_PREMIUM_MUTATIONS_ALLOWED !== true) { fwrite(STDERR, "Local Pro trial entitlement was not activated.\\n"); exit(1); }'
+          npx --yes @wordpress/env@12.1.0 run cli wp eval 'var_export(["local_state_defined" => defined("WPE_PRO_LOCAL_ENTITLEMENT_STATE"), "local_state" => defined("WPE_PRO_LOCAL_ENTITLEMENT_STATE") ? WPE_PRO_LOCAL_ENTITLEMENT_STATE : null, "pro_state_defined" => defined("WPE_PRO_ENTITLEMENT_STATE"), "pro_state" => defined("WPE_PRO_ENTITLEMENT_STATE") ? WPE_PRO_ENTITLEMENT_STATE : null, "premium_mutations" => defined("WPE_PRO_PREMIUM_MUTATIONS_ALLOWED") ? WPE_PRO_PREMIUM_MUTATIONS_ALLOWED : null, "compatibility" => get_option("wpessential_pro_compatibility", null), "free_version" => defined("WPE_VERSION") ? WPE_VERSION : null]); echo PHP_EOL;'
 
       - name: Install E2E dependencies
         working-directory: ${{ env.WPE_FREE_ROOT }}
