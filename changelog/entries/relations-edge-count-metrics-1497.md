@@ -18,4 +18,4 @@
 
 ## CI
 
-- Set and verify the local Pro trial entitlement and compatibility preflight before the Free + Pro WordPress audit, failing early when premium admin routes cannot be enabled.
+- Explicitly activate Pro and Contact Form 7, then verify the local Pro trial entitlement and compatibility preflight before the Free + Pro WordPress audit.
