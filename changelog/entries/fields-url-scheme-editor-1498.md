@@ -18,3 +18,5 @@
 - PR #42 merged while this PR was green on its prior base. Refresh exact-head required checks on the updated `main` merge ref before merging this change.
 
 - Follow-up: initialize the local Pro trial entitlement and activate Contact Form 7 before the combined WordPress E2E audit.
+
+- Follow-up: hover the field-name cell before clicking row actions so browser tests exercise the hover-revealed controls.
