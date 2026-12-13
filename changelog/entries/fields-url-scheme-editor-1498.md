@@ -20,3 +20,5 @@
 - Follow-up: initialize the local Pro trial entitlement and activate Contact Form 7 before the combined WordPress E2E audit.
 
 - Follow-up: hover the field-name cell before clicking row actions so browser tests exercise the hover-revealed controls.
+
+- Follow-up: hover the field group row before using its hover-revealed row actions.
