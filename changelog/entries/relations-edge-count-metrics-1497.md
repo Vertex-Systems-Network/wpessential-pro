@@ -29,3 +29,8 @@
 #### Exact-head E2E follow-up
 
 - Hover the field-name cell before activating its hover-revealed row action.
+
+
+#### Exact-head E2E follow-up
+
+- Rerun the complete Free + Pro workflow after consolidating the hover-cell test adjustment with its changelog note.
