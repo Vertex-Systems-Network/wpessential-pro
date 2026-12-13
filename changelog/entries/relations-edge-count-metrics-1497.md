@@ -36,3 +36,5 @@
 - Rerun the complete Free + Pro workflow after consolidating the hover-cell test adjustment with its changelog note.
 
 - Follow-up: target the Custom Fields name cell in shared Free + Pro row-action coverage.
+
+- Follow-up: rerun the shared Free + Pro audit with the merged Free builder row-action hit-testing fix.
