@@ -35,3 +35,5 @@
 - Follow-up: target the Custom Fields name cell in shared Free + Pro row-action coverage.
 
 - Follow-up: rerun the shared Free + Pro audit with the merged Free builder row-action hit-testing fix.
+
+- Follow-up: assert the listing's visible `Active` label after publishing a field group.
