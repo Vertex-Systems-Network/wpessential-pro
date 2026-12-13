@@ -31,3 +31,5 @@
 #### Exact-head E2E follow-up
 
 - Rerun the complete Free + Pro workflow after consolidating the hover-cell test adjustment with its changelog note.
+
+- Follow-up: target the Custom Fields name cell in shared Free + Pro row-action coverage.
