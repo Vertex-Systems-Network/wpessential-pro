@@ -22,3 +22,7 @@
 - Follow-up: hover the field-name cell before clicking row actions so browser tests exercise the hover-revealed controls.
 
 - Follow-up: hover the field group row before using its hover-revealed row actions.
+
+#### Exact-head E2E follow-up
+
+- Hover the field-name cell before activating its hover-revealed row action.
