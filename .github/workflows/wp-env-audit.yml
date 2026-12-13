@@ -77,6 +77,12 @@ jobs:
       - name: Start WordPress
         run: npx --yes @wordpress/env@12.1.0 start
 
+      - name: Set and verify the local Pro trial entitlement
+        run: |
+          npx --yes @wordpress/env@12.1.0 run cli wp plugin activate wpessential-pro/wpessential-pro.php contact-form-7/wp-contact-form-7.php
+          npx --yes @wordpress/env@12.1.0 run cli wp config set WPE_PRO_LOCAL_ENTITLEMENT_STATE trial_active
+          npx --yes @wordpress/env@12.1.0 run cli wp eval 'var_export(["active_plugins" => (array) get_option("active_plugins", []), "local_state" => defined("WPE_PRO_LOCAL_ENTITLEMENT_STATE") ? WPE_PRO_LOCAL_ENTITLEMENT_STATE : null, "pro_state" => defined("WPE_PRO_ENTITLEMENT_STATE") ? WPE_PRO_ENTITLEMENT_STATE : null, "premium_mutations" => defined("WPE_PRO_PREMIUM_MUTATIONS_ALLOWED") ? WPE_PRO_PREMIUM_MUTATIONS_ALLOWED : null, "compatibility_state" => defined("WPE_PRO_COMPATIBILITY_STATE") ? WPE_PRO_COMPATIBILITY_STATE : null, "compatibility_dimension" => defined("WPE_PRO_COMPATIBILITY_DIMENSION") ? WPE_PRO_COMPATIBILITY_DIMENSION : null, "compatibility_reason" => defined("WPE_PRO_COMPATIBILITY_REASON") ? WPE_PRO_COMPATIBILITY_REASON : null, "compatibility_remediation" => defined("WPE_PRO_COMPATIBILITY_REMEDIATION") ? WPE_PRO_COMPATIBILITY_REMEDIATION : null, "free_version" => defined("WPE_VERSION") ? WPE_VERSION : null]); echo PHP_EOL; if (!defined("WPE_PRO_COMPATIBILITY_STATE") || WPE_PRO_COMPATIBILITY_STATE !== "compatible") { fwrite(STDERR, "Pro runtime compatibility preflight did not pass.\\n"); exit(1); } if (!defined("WPE_PRO_ENTITLEMENT_STATE") || WPE_PRO_ENTITLEMENT_STATE !== "trial_active" || !defined("WPE_PRO_PREMIUM_MUTATIONS_ALLOWED") || WPE_PRO_PREMIUM_MUTATIONS_ALLOWED !== true) { fwrite(STDERR, "Local Pro trial entitlement was not activated.\\n"); exit(1); }'
+
       - name: Install E2E dependencies
         working-directory: ${{ env.WPE_FREE_ROOT }}
         run: |

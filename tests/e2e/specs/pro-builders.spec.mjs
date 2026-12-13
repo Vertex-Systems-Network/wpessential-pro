@@ -4,6 +4,12 @@ import { BASE, changed, expect, fillAll, notBuilt, openAdmin, snapshot, test, wp
 const RUN = Date.now().toString(36).slice(-4);
 const body = (page) => page.locator('#wpbody-content');
 
+async function clickFieldRowAction(page, key, label) {
+  const row = page.locator('tr').filter({ hasText: key });
+  await row.locator('td').nth(1).hover();
+  await row.getByRole('button', { name: label }).click();
+}
+
 test('Custom Fields: every field type with every setting', async ({ page, audit }) => {
   test.setTimeout(1_800_000);
   await openAdmin(page, 'wpessential-fields&view=edit');
@@ -31,7 +37,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       await expect(root.getByText(/Field Group (was )?(not )?(saved|created|updated)/i).first()).toBeVisible();
       expect(await root.getByText(/^blocked:/).allInnerTexts(), 'validation report').toEqual([]);
       await openAdmin(page, 'wpessential-fields');
-      await page.locator('tr').filter({ hasText: key }).getByRole('button', { name: 'Edit' }).click();
+      await clickFieldRowAction(page, key, 'Edit');
       await page.waitForURL(/view=edit/);
       await expect(root).toHaveAttribute('data-wpessential-enhanced', 'ready');
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
@@ -61,8 +67,8 @@ test('Custom Fields: published group shows on the post editor and stores values'
     await page.getByRole('button', { name: 'Save field group' }).click();
     await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
     await openAdmin(page, 'wpessential-fields');
-    await page.locator('tr').filter({ hasText: key }).getByRole('button', { name: 'Publish' }).click();
-    await expect(page.locator('tr').filter({ hasText: key })).toContainText('Published');
+    await clickFieldRowAction(page, key, 'Publish');
+    await expect(page.locator('tr').filter({ hasText: key })).toContainText('Active');
   });
 
   await audit('custom-fields', 'meta registered; value saved through REST', async () => {

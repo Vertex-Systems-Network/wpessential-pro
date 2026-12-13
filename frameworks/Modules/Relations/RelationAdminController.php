@@ -307,19 +307,21 @@ final class RelationAdminController {
 		echo '<section aria-labelledby="wpessential-relations-list-title">';
 		echo '<h2 id="wpessential-relations-list-title">' . esc_html__( 'Saved relations', 'wpessential' ) . '</h2>';
 		echo '<table class="widefat striped"><thead><tr>';
-		foreach ( [ __( 'Title', 'wpessential' ), __( 'Key', 'wpessential' ), __( 'Cardinality', 'wpessential' ), __( 'Status', 'wpessential' ), __( 'Revision', 'wpessential' ), __( 'Health', 'wpessential' ), __( 'Actions', 'wpessential' ) ] as $heading ) {
+		foreach ( [ __( 'Title', 'wpessential' ), __( 'Key', 'wpessential' ), __( 'Cardinality', 'wpessential' ), __( 'Status', 'wpessential' ), __( 'Revision', 'wpessential' ), __( 'Edges', 'wpessential' ), __( 'Health', 'wpessential' ), __( 'Actions', 'wpessential' ) ] as $heading ) {
 			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 
 		foreach ( $definitions as $definition ) {
-			$payload    = is_array( $definition['payload'] ?? null ) ? $definition['payload'] : [];
-			$id         = is_string( $definition['id'] ?? null ) ? $definition['id'] : '';
-			$revision   = is_int( $definition['revision'] ?? null ) ? $definition['revision'] : 0;
-			$status     = is_string( $definition['status'] ?? null ) ? $definition['status'] : '';
-			$diagnostic = $diagnostics[ $id ] ?? [];
-			$issues     = is_array( $diagnostic['issues'] ?? null ) ? $diagnostic['issues'] : [];
-			$health     = $issues === [] ? __( 'Healthy', 'wpessential' ) : sprintf( /* translators: %d: number of issues. */ __( 'Issues: %d', 'wpessential' ), count( $issues ) );
+			$payload     = is_array( $definition['payload'] ?? null ) ? $definition['payload'] : [];
+			$id          = is_string( $definition['id'] ?? null ) ? $definition['id'] : '';
+			$revision    = is_int( $definition['revision'] ?? null ) ? $definition['revision'] : 0;
+			$status      = is_string( $definition['status'] ?? null ) ? $definition['status'] : '';
+			$diagnostic  = $diagnostics[ $id ] ?? [];
+			$issues      = is_array( $diagnostic['issues'] ?? null ) ? $diagnostic['issues'] : [];
+			$persistence = is_array( $diagnostic['persistence'] ?? null ) ? $diagnostic['persistence'] : [];
+			$edgeCount   = is_int( $persistence['edge_count'] ?? null ) ? (string) $persistence['edge_count'] : '—';
+			$health      = $issues === [] ? __( 'Healthy', 'wpessential' ) : sprintf( /* translators: %d: number of issues. */ __( 'Issues: %d', 'wpessential' ), count( $issues ) );
 
 			echo '<tr>';
 			echo '<td><strong>' . esc_html( (string) ( $payload['title'] ?? '' ) ) . '</strong></td>';
@@ -327,6 +329,7 @@ final class RelationAdminController {
 			echo '<td>' . esc_html( (string) ( $payload['cardinality'] ?? '' ) ) . '</td>';
 			echo '<td>' . esc_html( $status ) . '</td>';
 			echo '<td>' . esc_html( (string) $revision ) . '</td>';
+			echo '<td>' . esc_html( $edgeCount ) . '</td>';
 			echo '<td>' . esc_html( $health ) . '</td><td>';
 			echo '<a class="button button-small" href="' . esc_url( $this->pageUrl( [ 'relation_id' => $id ] ) ) . '">' . esc_html__( 'Edit', 'wpessential' ) . '</a> ';
 			if ( $status !== 'published' ) {
@@ -342,7 +345,7 @@ final class RelationAdminController {
 		}
 
 		if ( $definitions === [] ) {
-			echo '<tr><td colspan="7">' . esc_html__( 'No Relation definitions have been created yet.', 'wpessential' ) . '</td></tr>';
+			echo '<tr><td colspan="8">' . esc_html__( 'No Relation definitions have been created yet.', 'wpessential' ) . '</td></tr>';
 		}
 		echo '</tbody></table></section>';
 	}
