@@ -19,3 +19,7 @@
 ## CI
 
 - Explicitly activate Pro and Contact Form 7, then verify the local Pro trial entitlement and compatibility preflight before the Free + Pro WordPress audit.
+
+#### Exact-head E2E follow-up
+
+- Hover the field-name cell before clicking row actions so the browser test exercises the UI's hover-revealed controls.
