@@ -403,6 +403,29 @@ function subfieldsEditor( field: JsonObject, baseId: string ): HTMLFieldSetEleme
 }
 
 /** Choices as editable text: a list prints one value per line, a map prints "value : Label". */
+function schemesToText( schemes: unknown ): string {
+	if ( Array.isArray( schemes ) && schemes.every( ( scheme ) => typeof scheme === 'string' ) ) {
+		return schemes.join( '\n' );
+	}
+	return 'http\nhttps';
+}
+
+function textToSchemes( input: string ): string[] | null {
+	const schemes = input
+		.split( /[\r\n,]+/ )
+		.map( ( scheme ) => scheme.trim().toLowerCase() )
+		.filter( ( scheme ) => scheme !== '' );
+	if (
+		schemes.length === 0 ||
+		schemes.length > 2 ||
+		schemes.some( ( scheme ) => ! [ 'http', 'https' ].includes( scheme ) ) ||
+		new Set( schemes ).size !== schemes.length
+	) {
+		return null;
+	}
+	return schemes;
+}
+
 export function choicesToText( choices: unknown ): string {
 	if ( Array.isArray( choices ) ) {
 		return choices.map( String ).join( '\n' );
@@ -522,6 +545,20 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		if ( type === 'select' ) {
 			bindTick( 'multiple', 'Allow several choices', settings.multiple === true, setting( 'multiple' ) );
 		}
+	}
+	if ( type === 'url' ) {
+		const schemes = el( 'textarea' );
+		schemes.id = id( 'allowed_schemes' );
+		schemes.rows = 3;
+		schemes.value = schemesToText( settings.allowed_schemes );
+		schemes.addEventListener( 'input', () => {
+			const parsed = textToSchemes( schemes.value );
+			schemes.setAttribute( 'aria-invalid', parsed === null ? 'true' : 'false' );
+			if ( parsed !== null ) {
+				settings.allowed_schemes = parsed;
+			}
+		} );
+		grid.append( labelled( 'Allowed URL schemes', schemes, 'Choose only the certified http and https schemes; use one or both.' ) );
 	}
 	if ( type === 'number' || type === 'range' ) {
 		bindTick( 'integer', 'Whole numbers only', settings.integer === true, setting( 'integer' ) );
