@@ -240,6 +240,40 @@ final class WpdbRelationEdgeGateway {
 		return $row === null ? null : $this->hydrate( $row );
 	}
 
+	/** @param list<string> $relationDefinitionIds @return array<string,int> */
+	public function countsForRelations( array $relationDefinitionIds ): array {
+		if ( ! array_is_list( $relationDefinitionIds ) ) {
+			throw new LogicException( 'Relation count input must be a list of definition IDs.' );
+		}
+		foreach ( $relationDefinitionIds as $id ) {
+			if ( ! is_string( $id ) ) {
+				throw new LogicException( 'Relation count definition IDs must be strings.' );
+			}
+			$this->assertUuid( $id, 'Relation definition id' );
+		}
+		$ids = array_values( array_unique( $relationDefinitionIds ) );
+		$counts = array_fill_keys( $ids, 0 );
+		foreach ( array_chunk( $ids, 250 ) as $chunk ) {
+			$placeholders = implode( ', ', array_fill( 0, count( $chunk ), '%s' ) );
+			$sql          = $this->database->prepare(
+				"SELECT relation_definition_id, COUNT(*) AS edge_count
+                 FROM `{$this->tables->edges}`
+                 WHERE network_id = %d AND site_id = %d
+                   AND relation_definition_id IN ({$placeholders})
+                 GROUP BY relation_definition_id",
+				...array_merge( [ $this->scope->networkId, $this->scope->siteId ], $chunk ),
+			);
+			foreach ( $this->database->getResults( $sql ) as $row ) {
+				$id = $row['relation_definition_id'] ?? null;
+				if ( ! is_string( $id ) || ! array_key_exists( $id, $counts ) ) {
+					throw new RuntimeException( 'Relation edge count query returned an unknown definition id.' );
+				}
+				$counts[ $id ] = $this->countFromValue( $row['edge_count'] ?? null );
+			}
+		}
+		return $counts;
+	}
+
 	public function countBySource( string $relationDefinitionId, int $fromObjectId ): int {
 		$this->assertUuid( $relationDefinitionId, 'Relation definition id' );
 		$this->assertObjectId( $fromObjectId, 'Relation source object id' );

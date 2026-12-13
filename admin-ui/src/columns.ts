@@ -35,6 +35,7 @@ type ColumnLayoutDraft = {
 	width: string;
 	min_width: string;
 	max_width: string;
+	max_characters: string;
 	alignment: string;
 	responsive_priority: string;
 	sticky: boolean;
@@ -64,6 +65,7 @@ function defaultColumnLayout(): ColumnLayoutDraft {
 		width: '',
 		min_width: '',
 		max_width: '',
+		max_characters: '',
 		alignment: 'left',
 		responsive_priority: '50',
 		sticky: false,
@@ -741,6 +743,13 @@ function columnLayoutControls( column: DraftColumn ): HTMLDetailsElement {
 		numberControl( id( 'width' ), 'Width (px)', column.layout.width, 40, 2000 ),
 		numberControl( id( 'min_width' ), 'Minimum width (px)', column.layout.min_width, 40, 2000 ),
 		numberControl( id( 'max_width' ), 'Maximum width (px)', column.layout.max_width, 40, 2000 ),
+		numberControl(
+			id( 'max_characters' ),
+			'Maximum text characters (1–500; blank keeps full text)',
+			column.layout.max_characters,
+			1,
+			500
+		),
 		selectControl( id( 'alignment' ), 'Alignment', column.layout.alignment, [
 			[ 'left', 'Left' ],
 			[ 'center', 'Center' ],
@@ -801,6 +810,7 @@ export function readColumnLayout( card: HTMLElement ): JsonValue | undefined {
 		width: width( 'width' ),
 		min_width: width( 'min_width' ),
 		max_width: width( 'max_width' ),
+		max_characters: whole( 'max_characters', 'Maximum text characters' ),
 		alignment: layoutControl( card, 'alignment' )?.value || 'left',
 		responsive_priority: priority ?? 50,
 		sticky: ( layoutControl( card, 'sticky' ) as HTMLInputElement | null )?.checked ?? false,
@@ -809,6 +819,7 @@ export function readColumnLayout( card: HTMLElement ): JsonValue | undefined {
 		layout.width === null &&
 		layout.min_width === null &&
 		layout.max_width === null &&
+		layout.max_characters === null &&
 		layout.alignment === 'left' &&
 		layout.responsive_priority === 50 &&
 		! layout.sticky;
@@ -818,7 +829,9 @@ export function readColumnLayout( card: HTMLElement ): JsonValue | undefined {
 /** Puts a saved column layout into the card controls (and its draft, through the input events). */
 export function writeColumnLayout( card: HTMLElement, layout: JsonValue | undefined ): void {
 	const values = layout ?? {};
-	for ( const key of [ 'width', 'min_width', 'max_width', 'alignment', 'responsive_priority' ] ) {
+	for (
+		const key of [ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority' ]
+	) {
 		const control = layoutControl( card, key );
 		const value = values[ key ];
 		if ( control ) {
