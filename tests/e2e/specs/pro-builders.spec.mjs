@@ -6,7 +6,7 @@ const body = (page) => page.locator('#wpbody-content');
 
 async function clickFieldRowAction(page, key, label) {
   const row = page.locator('tr').filter({ hasText: key });
-  await row.hover();
+  await row.locator('td[data-wpe-column="name"]').hover();
   await row.getByRole('button', { name: label }).click();
 }
 
