@@ -22,6 +22,9 @@ final class AdminColumnsAdminController {
 	private const GET_ROUTE         = 'admin-columns.get.view';
 	private const SAVE_ROUTE        = 'admin-columns.save.view';
 	private const STATUS_ROUTE      = 'admin-columns.status.view';
+	private const TRASH_ROUTE       = 'admin-columns.trash.view';
+	private const RESTORE_ROUTE     = 'admin-columns.restore.view';
+	private const DELETE_ROUTE      = 'admin-columns.delete.view';
 	private const READ_ROUTE        = 'admin-columns.read.rows';
 	private const WRITE_FIELD_ROUTE = AdminColumnsFieldValueWriteAbilityHandler::AJAX_TYPE;
 
@@ -114,6 +117,18 @@ final class AdminColumnsAdminController {
 				'status' => [
 					'type'  => self::STATUS_ROUTE,
 					'nonce' => $this->ajax->createNonce( self::STATUS_ROUTE ),
+				],
+				'trash' => [
+					'type'  => self::TRASH_ROUTE,
+					'nonce' => $this->ajax->createNonce( self::TRASH_ROUTE ),
+				],
+				'restore' => [
+					'type'  => self::RESTORE_ROUTE,
+					'nonce' => $this->ajax->createNonce( self::RESTORE_ROUTE ),
+				],
+				'delete' => [
+					'type'  => self::DELETE_ROUTE,
+					'nonce' => $this->ajax->createNonce( self::DELETE_ROUTE ),
 				],
 				'read'   => [
 					'type'  => self::READ_ROUTE,
