@@ -89,14 +89,14 @@ export function installSavedViewLifecycle(
 			return;
 		}
 		const actions = ui.rowActions(definition);
-		actions.querySelector('[data-wpeDuplicate]')?.remove();
-		for (const button of Array.from(actions.querySelectorAll('[data-wpeRowAction="lock"], [data-wpeRowAction="unlock"]'))) {
+		actions.querySelector('[data-wpe-duplicate]')?.remove();
+		for (const button of Array.from(actions.querySelectorAll('[data-wpe-row-action="lock"], [data-wpe-row-action="unlock"]'))) {
 			button.remove();
 		}
 		for (const child of Array.from(actions.childNodes)) {
 			if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim() === '|') child.remove();
 		}
-		for (const action of Array.from(actions.querySelectorAll<HTMLButtonElement>('[data-wpeRowAction]'))) {
+		for (const action of Array.from(actions.querySelectorAll<HTMLButtonElement>('[data-wpe-row-action]'))) {
 			const kind = action.dataset.wpeRowAction;
 			if (kind === 'edit') {
 				action.dataset.wpeOpenView = item.id;
