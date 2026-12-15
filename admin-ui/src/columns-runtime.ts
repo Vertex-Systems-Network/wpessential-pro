@@ -300,6 +300,31 @@ function parseStatusBootstrap( value: unknown ): StatusBootstrap | null {
 	};
 }
 
+function parseLifecycleBootstrap( value: unknown ): LifecycleBootstrap | null {
+	if (
+		! isObject( value ) ||
+		typeof value.ajaxUrl !== 'string' ||
+		value.ajaxUrl === '' ||
+		typeof value.ajaxAction !== 'string' ||
+		value.ajaxAction === '' ||
+		! isObject( value.routes ) ||
+		! isRoute( value.routes.trash, 'admin-columns.trash.view' ) ||
+		! isRoute( value.routes.restore, 'admin-columns.restore.view' ) ||
+		! isRoute( value.routes.delete, 'admin-columns.delete.view' )
+	) {
+		return null;
+	}
+	return {
+		ajaxUrl: value.ajaxUrl,
+		ajaxAction: value.ajaxAction,
+		routes: {
+			trash: value.routes.trash,
+			restore: value.routes.restore,
+			delete: value.routes.delete,
+		},
+	};
+}
+
 function parseWriteBootstrap( value: unknown ): WriteBootstrap | null {
 	if (
 		! isObject( value ) ||
@@ -1216,7 +1241,8 @@ function wireBrowse(
 	bootstrap: NonNullable< ReturnType< typeof parseAdminColumnsBootstrap > >,
 	browseBootstrap: BrowseBootstrap,
 	session: EditorSession,
-	statusBootstrap: StatusBootstrap | null
+	statusBootstrap: StatusBootstrap | null,
+	lifecycleBootstrap: LifecycleBootstrap | null
 ): void {
 	const form = root.querySelector( '.wpessential-columns__form' );
 	const status = root.querySelector( '.wpessential-columns__status' );
@@ -2546,7 +2572,7 @@ function boot(): void {
 		}
 		const browseBootstrap = parseBrowseBootstrap( raw );
 		if ( browseBootstrap !== null ) {
-			wireBrowse( root, bootstrap, browseBootstrap, session, parseStatusBootstrap( raw ) );
+			wireBrowse( root, bootstrap, browseBootstrap, session, parseStatusBootstrap( raw ), parseLifecycleBootstrap( raw ) );
 		}
 		const statusBootstrap = parseStatusBootstrap( raw );
 		if ( statusBootstrap !== null ) {
