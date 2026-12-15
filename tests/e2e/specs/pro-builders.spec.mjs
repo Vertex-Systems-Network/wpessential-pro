@@ -150,10 +150,9 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
   });
   await audit('admin-columns', 'reopen the saved Column Set', async () => {
     await openAdmin(page, 'wpessential-admin-columns');
-    const option = page.locator('#wpessential-columns-saved-view option').filter({ hasText: name });
-    await expect(option).toHaveCount(1); // The list loads after the page.
-    await page.locator('#wpessential-columns-saved-view').selectOption(await option.getAttribute('value'));
-    await page.getByRole('button', { name: 'Open selected' }).click();
+    const row = page.locator('#wpessential-columns-saved-views tbody tr').filter({ hasText: name });
+    await expect(row).toHaveCount(1); // The server-backed list loads after the page.
+    await row.getByRole('button', { name: 'Open' }).click();
     await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
     // Column cards get new draft ids when reopened, so compare them in order rather than by id.
     const columns = (values) => Object.entries(values).filter(([key]) => /-\d+$/.test(key)).map(([key, value]) => `${key.replace(/-\d+$/, '')}=${value}`);
