@@ -1,0 +1,12 @@
+# Admin Columns list status actions
+
+## Changed
+
+- Added row-level Activate/Deactivate actions to the shared saved Column Set table.
+- Status changes use the existing Admin Columns status Ability with the row's expected revision.
+- Validate the returned definition identity, next revision, status, and immutable View key before updating the list.
+
+## Scope
+
+- No Trash or permanent deletion behavior is implied by these status actions.
+- Stale or malformed responses leave the displayed saved revision unchanged.
