@@ -7,6 +7,7 @@ import {
 	writeColumnLayout,
 	parseAdminColumnsBootstrap,
 } from './columns';
+import { installSavedViewLifecycle } from './columns-lifecycle';
 
 type JsonObject = Record< string, unknown >;
 type AjaxRoute = { type: string; nonce: string };
@@ -1435,6 +1436,18 @@ function wireBrowse(
 					actions.append( document.createTextNode( ' ' ), lifecycle );
 				}
 			}
+			installSavedViewLifecycle( table, valid, lifecycleBootstrap, {
+				statusEnabled: statusBootstrap !== null,
+				announce: ( message ) => { status.textContent = message; },
+				changed: ( item ) => {
+					summaries.set( item.id, item );
+					if ( session.definitionId === item.id ) {
+						session.revision = item.revision;
+						session.status = item.status as DefinitionStatus;
+						root.dispatchEvent( new CustomEvent( 'wpessential:columns-session-changed' ) );
+					}
+				},
+			} );
 			const ui = ( window as unknown as { wpessentialUi?: SharedListTableUi } ).wpessentialUi;
 			ui?.enhanceTable( table, {
 				rowSelector: 'tbody > tr[data-wpe-view-id]',
