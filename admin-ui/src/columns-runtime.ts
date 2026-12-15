@@ -1319,6 +1319,7 @@ function wireBrowse(
 				status: definition.status,
 				viewKey: definition.loadedPayload.viewKey,
 				name: definition.loadedPayload.name,
+				trashed: definition.loadedPayload.trashed === true,
 			};
 			summaries.set( definition.id, refreshed );
 			const revisionCell = table.querySelector< HTMLElement >(
