@@ -102,6 +102,9 @@ type SavedSummary = {
 	viewKey: string;
 	name: string;
 };
+type SharedListTableUi = {
+	enhanceTable: ( table: HTMLTableElement, options: Record< string, unknown > ) => void;
+};
 type AjaxEnvelope = {
 	success: boolean;
 	data?: unknown;
@@ -1202,43 +1205,36 @@ function wireBrowse(
 		return;
 	}
 
-	const field = document.createElement( 'div' );
-	field.className = 'wpessential-columns__field';
-	const label = document.createElement( 'label' );
-	label.className = 'wpessential-columns__label';
-	label.htmlFor = 'wpessential-columns-saved-view';
-	label.textContent = 'Saved Column Set';
-	const select = document.createElement( 'select' );
-	select.id = 'wpessential-columns-saved-view';
-	select.append( new Option( 'Select a saved Column Set', '' ) );
-	const load = document.createElement( 'button' );
-	load.type = 'button';
-	load.className = 'button';
-	load.textContent = 'Open selected';
-	load.disabled = true;
+	const field = document.createElement( 'section' );
+	field.className = 'wpessential-columns__field wpessential-columns__saved-views';
+	const heading = document.createElement( 'h2' );
+	heading.textContent = 'Saved Column Sets';
 	const help = document.createElement( 'p' );
 	help.className = 'description';
 	help.textContent =
-		'Opening reloads only a canonical revisioned View definition. It does not execute Query or mutate row data.';
-	field.append( label, select, load, help );
+		'Open a revisioned Column Set to edit it. List search, status views, sorting, and paging use the shared WPEssential table.';
+	const table = document.createElement( 'table' );
+	table.id = 'wpessential-columns-saved-views';
+	table.className = 'widefat striped';
+	const head = table.createTHead().insertRow();
+	for ( const title of [ 'Name', 'View Key', 'Status', 'Revision', 'Actions' ] ) {
+		const cell = document.createElement( 'th' );
+		cell.scope = 'col';
+		cell.textContent = title;
+		head.append( cell );
+	}
+	table.createTBody();
+	field.append( heading, help, table );
 	form.prepend( field );
 
 	let summaries = new Map< string, SavedSummary >();
 	let loading = false;
-	select.addEventListener( 'change', () => {
-		load.disabled = loading || ! summaries.has( select.value );
-	} );
-	load.addEventListener( 'click', async () => {
+	const open = async ( summary: SavedSummary ): Promise< void > => {
 		if ( loading ) {
-			return;
-		}
-		const summary = summaries.get( select.value );
-		if ( ! summary ) {
 			return;
 		}
 		try {
 			loading = true;
-			load.disabled = true;
 			status.textContent = 'Opening saved Column Set definition…';
 			const data = await postRoute(
 				browseBootstrap.ajaxUrl,
@@ -1270,23 +1266,27 @@ function wireBrowse(
 				name: definition.loadedPayload.name,
 			};
 			summaries.set( definition.id, refreshed );
-			const selected = select.selectedOptions.item( 0 );
-			if ( selected ) {
-				selected.textContent = `${ refreshed.name } — ${ refreshed.status } — r${ refreshed.revision }`;
-			}
+			const revisionCell = table.querySelector< HTMLElement >(
+				`tr[data-wpe-view-id="${ CSS.escape( refreshed.id ) }"] [data-wpe-view-revision]`
+			);
+			if ( revisionCell ) revisionCell.textContent = String( refreshed.revision );
 		} catch {
 			status.textContent =
 				'Saved Column Set could not be opened. The current authored draft was not replaced by an unvalidated response.';
 		} finally {
 			loading = false;
-			load.disabled = ! summaries.has( select.value );
 		}
+	};
+	table.addEventListener( 'click', ( event ) => {
+		const target = event.target;
+		if ( ! ( target instanceof HTMLButtonElement ) || target.dataset.wpeOpenView === undefined ) return;
+		const summary = summaries.get( target.dataset.wpeOpenView );
+		if ( summary ) void open( summary );
 	} );
 
 	void ( async () => {
 		try {
 			loading = true;
-			load.disabled = true;
 			const data = await postRoute(
 				browseBootstrap.ajaxUrl,
 				browseBootstrap.ajaxAction,
@@ -1308,17 +1308,52 @@ function wireBrowse(
 				left.name.localeCompare( right.name )
 			);
 			summaries = new Map( valid.map( ( item ) => [ item.id, item ] ) );
-			select.replaceChildren(
-				new Option( 'Select a saved Column Set', '' )
-			);
+			const body = table.tBodies[ 0 ];
+			if ( ! body ) throw new Error( 'Saved Column Set table is unavailable.' );
+			body.replaceChildren();
 			for ( const item of valid ) {
-				select.append(
-					new Option(
-						`${ item.name } — ${ item.status } — r${ item.revision }`,
-						item.id
-					)
-				);
+				const row = body.insertRow();
+				row.dataset.wpeViewId = item.id;
+				for ( const [ index, value ] of [ item.name, item.viewKey, item.status ].entries() ) {
+					const cell = row.insertCell();
+					cell.dataset.wpeColumn = [ 'name', 'view_key', 'status' ][ index ];
+					cell.textContent = value;
+				}
+				const revision = row.insertCell();
+				revision.dataset.wpeColumn = 'revision';
+				revision.dataset.wpeViewRevision = '1';
+				revision.textContent = String( item.revision );
+				const actions = row.insertCell();
+				actions.dataset.wpeColumn = 'actions';
+				const button = document.createElement( 'button' );
+				button.type = 'button';
+				button.className = 'button button-secondary';
+				button.dataset.wpeOpenView = item.id;
+				button.textContent = 'Open';
+				actions.append( button );
 			}
+			const ui = ( window as unknown as { wpessentialUi?: SharedListTableUi } ).wpessentialUi;
+			ui?.enhanceTable( table, {
+				rowSelector: 'tbody > tr[data-wpe-view-id]',
+				itemsLabel: 'Column Sets',
+				perPage: 20,
+				columns: [
+					{ key: 'name', label: 'Name', visible: true },
+					{ key: 'view_key', label: 'View Key', visible: true },
+					{ key: 'status', label: 'Status', visible: true },
+					{ key: 'revision', label: 'Revision', visible: true },
+					{ key: 'actions', label: 'Actions', visible: true },
+				],
+				sortable: [ { column: 0 }, { column: 1 }, { column: 3, numeric: true } ],
+				views: [
+					{ key: 'all', label: 'All', match: () => true },
+					...Array.from( new Set( valid.map( ( item ) => item.status ) ) ).map( ( value ) => ( {
+						key: value,
+						label: value.charAt( 0 ).toUpperCase() + value.slice( 1 ),
+						match: ( row: HTMLTableRowElement ) => row.cells[ 2 ]?.textContent === value,
+					} ) ),
+				],
+			} );
 			status.textContent =
 				valid.length === 0
 					? 'No saved Column Sets are available. The new authored draft remains usable.'
@@ -1326,8 +1361,6 @@ function wireBrowse(
 							valid.length === 1 ? '' : 's'
 					  } available to reopen.`;
 		} catch {
-			select.disabled = true;
-			load.disabled = true;
 			status.textContent =
 				'Saved Column Sets are unavailable. The new authored draft and certified Save path remain usable.';
 		} finally {
