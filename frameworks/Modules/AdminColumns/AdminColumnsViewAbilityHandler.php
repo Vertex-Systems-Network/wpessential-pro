@@ -20,13 +20,16 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 	public const LIST   = 'list';
 	public const GET    = 'get';
 	public const SAVE   = 'save';
-	public const STATUS = 'status';
+	public const STATUS  = 'status';
+	public const TRASH   = 'trash';
+	public const RESTORE = 'restore';
+	public const DELETE  = 'delete';
 
 	public function __construct(
 		private AdminColumnsViewDefinitionService $views,
 		private string $action,
 	) {
-		if ( ! in_array( $this->action, [ self::LIST, self::GET, self::SAVE, self::STATUS ], true ) ) {
+		if ( ! in_array( $this->action, [ self::LIST, self::GET, self::SAVE, self::STATUS, self::TRASH, self::RESTORE, self::DELETE ], true ) ) {
 			throw new InvalidArgumentException( 'Unsupported Admin Columns View ability action.' );
 		}
 	}
@@ -36,7 +39,10 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 			self::LIST => $this->list(),
 			self::GET => $this->get( $input ),
 			self::SAVE => $this->save( $input ),
-			self::STATUS => $this->changeStatus( $input ),
+			self::STATUS  => $this->changeStatus( $input ),
+			self::TRASH   => $this->trash( $input ),
+			self::RESTORE => $this->restore( $input ),
+			self::DELETE  => $this->delete( $input ),
 			default => throw new RuntimeException( 'Unsupported Admin Columns View ability action.' ),
 		};
 	}
@@ -85,6 +91,43 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 		return [
 			'definition' => $this->serialize( $this->views->changeStatus( $id, $status, $expectedRevision ) ),
 		];
+	}
+
+	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
+	private function trash( array $input ): array {
+		return [
+			'definition' => $this->serialize(
+				$this->views->trash( $this->requiredUuid( $input, 'id' ), $this->requiredExpectedRevision( $input ) )
+			),
+		];
+	}
+
+	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
+	private function restore( array $input ): array {
+		return [
+			'definition' => $this->serialize(
+				$this->views->restore( $this->requiredUuid( $input, 'id' ), $this->requiredExpectedRevision( $input ) )
+			),
+		];
+	}
+
+	/** @param array<string,mixed> $input @return array{deleted:string} */
+	private function delete( array $input ): array {
+		return [
+			'deleted' => $this->views->permanentlyDelete(
+				$this->requiredUuid( $input, 'id' ),
+				$this->requiredExpectedRevision( $input )
+			),
+		];
+	}
+
+	/** @param array<string,mixed> $input */
+	private function requiredExpectedRevision( array $input ): int {
+		$revision = $this->expectedRevision( $input, true );
+		if ( ! is_int( $revision ) ) {
+			throw new RuntimeException( 'Admin Columns View expected revision is missing.' );
+		}
+		return $revision;
 	}
 
 	/** @param array<string,mixed> $input */
