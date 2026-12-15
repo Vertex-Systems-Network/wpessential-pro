@@ -1,12 +1,13 @@
-# Admin Columns revisioned lifecycle backend
+# Admin Columns revisioned lifecycle
 
 ## Changed
 
 - Added revision checked Trash, Restore, and permanent delete services and UI Ability routes for owned Column Set definitions.
 - Trash disables a published View, restore returns it as a draft, and permanent deletion requires the current revision and Trash state.
-- Added service and route registration coverage for the new lifecycle actions.
+- Added row-level Trash, Restore, and permanent delete actions to the shared saved Views table with shared confirmation dialogs.
+- Added service and route registration coverage for the lifecycle actions.
 
 ## Scope
 
-- The list UI wiring for these routes is a follow-up increment.
+- Permanent delete rejects non-trashed definitions, stale revisions, and definitions outside the Admin Columns owner/type.
 - The shared Definition repository remains the only persistence boundary.
