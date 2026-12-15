@@ -152,7 +152,10 @@ final class AdminColumnsModule implements ModuleInterface {
 			'list-views'  => [ AdminColumnsViewAbilityHandler::LIST, false ],
 			'get-view'    => [ AdminColumnsViewAbilityHandler::GET, false ],
 			'save-view'   => [ AdminColumnsViewAbilityHandler::SAVE, true ],
-			'status-view' => [ AdminColumnsViewAbilityHandler::STATUS, true ],
+			'status-view'  => [ AdminColumnsViewAbilityHandler::STATUS, true ],
+			'trash-view'   => [ AdminColumnsViewAbilityHandler::TRASH, true ],
+			'restore-view' => [ AdminColumnsViewAbilityHandler::RESTORE, true ],
+			'delete-view'  => [ AdminColumnsViewAbilityHandler::DELETE, true ],
 		];
 		foreach ( $actions as $action => [$handlerAction, $mutates] ) {
 			$descriptor = new AbilityDescriptor(
@@ -354,9 +357,13 @@ final class AdminColumnsModule implements ModuleInterface {
 		$properties = [];
 		$required   = [];
 
-		if ( $action === AdminColumnsViewAbilityHandler::GET
-			|| $action === AdminColumnsViewAbilityHandler::STATUS
-		) {
+		if ( in_array( $action, [
+			AdminColumnsViewAbilityHandler::GET,
+			AdminColumnsViewAbilityHandler::STATUS,
+			AdminColumnsViewAbilityHandler::TRASH,
+			AdminColumnsViewAbilityHandler::RESTORE,
+			AdminColumnsViewAbilityHandler::DELETE,
+		], true ) ) {
 			$properties['id'] = [
 				'type'    => 'string',
 				'pattern' => self::UUID_PATTERN,
@@ -379,17 +386,19 @@ final class AdminColumnsModule implements ModuleInterface {
 			];
 			$required[]                      = 'payload';
 		}
-		if ( $action === AdminColumnsViewAbilityHandler::STATUS ) {
+		if ( in_array( $action, [ AdminColumnsViewAbilityHandler::STATUS, AdminColumnsViewAbilityHandler::TRASH, AdminColumnsViewAbilityHandler::RESTORE, AdminColumnsViewAbilityHandler::DELETE ], true ) ) {
 			$properties['expected_revision'] = [
 				'type'    => 'integer',
 				'minimum' => 1,
 			];
-			$properties['status']            = [
-				'type' => 'string',
-				'enum' => [ 'draft', 'published', 'disabled', 'archived' ],
-			];
-			$required[]                      = 'expected_revision';
-			$required[]                      = 'status';
+			$required[] = 'expected_revision';
+			if ( $action === AdminColumnsViewAbilityHandler::STATUS ) {
+				$properties['status'] = [
+					'type' => 'string',
+					'enum' => [ 'draft', 'published', 'disabled', 'archived' ],
+				];
+				$required[] = 'status';
+			}
 		}
 
 		return [
