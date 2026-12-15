@@ -15,6 +15,8 @@ type BulkTableOptions = {
 	keepControlsEnabled: boolean;
 };
 type Ui = {
+	rowActions: (definition: LifecycleItem) => HTMLElement;
+	markRow: (row: HTMLElement, definition: LifecycleItem) => void;
 	runLifecycle: (
 		action: string,
 		definitions: LifecycleItem[],
@@ -81,28 +83,41 @@ export function installSavedViewLifecycle(
 		const cell = row.cells[4];
 		if (!cell) return;
 		cell.replaceChildren();
-		const open = document.createElement('button');
-		open.type = 'button';
-		open.className = 'button button-secondary';
-		open.dataset.wpeOpenView = item.id;
-		open.textContent = 'Open';
-		open.disabled = item.trashed;
-		cell.append(open, document.createTextNode(' '));
-		if (item.trashed) {
-			if (bootstrap && ui) {
-				cell.append(button('Restore', 'restore', item.id), document.createTextNode(' '), button('Delete permanently', 'delete', item.id));
-			}
+		const definition: LifecycleItem = { id: item.id, status: item.status, revision: item.revision, payload: { trashed: item.trashed } };
+		if (!ui) {
+			const open = document.createElement('button');
+			open.type = 'button';
+			open.className = 'button button-secondary';
+			open.dataset.wpeOpenView = item.id;
+			open.textContent = 'Open';
+			open.disabled = item.trashed;
+			cell.append(open);
 			return;
 		}
-		if (options.statusEnabled) {
-			const status = document.createElement('button');
-			status.type = 'button';
-			status.className = 'button button-secondary';
-			status.dataset.wpeStatusView = item.id;
-			status.textContent = item.status === 'published' ? 'Deactivate' : 'Activate';
-			cell.append(status, document.createTextNode(' '));
+		const actions = ui.rowActions(definition);
+		actions.querySelector('[data-wpeDuplicate]')?.remove();
+		actions.querySelectorAll('[data-wpeRowAction="lock"], [data-wpeRowAction="unlock"]').forEach((button) => button.remove());
+		for (const child of Array.from(actions.childNodes)) {
+			if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim() === '|') child.remove();
 		}
-		if (bootstrap && ui) cell.append(button('Move to Trash', 'trash', item.id));
+		for (const action of Array.from(actions.querySelectorAll<HTMLButtonElement>('[data-wpeRowAction]'))) {
+			const kind = action.dataset.wpeRowAction;
+			if (kind === 'edit') {
+				action.dataset.wpeOpenView = item.id;
+				action.textContent = 'Open';
+			} else if (kind === 'publish' || kind === 'disable') {
+				action.dataset.wpeStatusView = item.id;
+				action.textContent = kind === 'disable' ? 'Deactivate' : 'Activate';
+			} else if (kind === 'trash' || kind === 'restore' || kind === 'delete') {
+				action.dataset.wpeSavedViewLifecycle = kind;
+				action.dataset.wpeSavedViewId = item.id;
+				action.disabled = (kind === 'trash' || kind === 'restore' || kind === 'delete') && (!bootstrap || !ui);
+			} else {
+				action.remove();
+			}
+		}
+		ui.markRow(row, definition);
+		cell.append(actions);
 	};
 	for (const item of items) {
 		const row = table.querySelector<HTMLTableRowElement>(`tr[data-wpe-view-id="${CSS.escape(item.id)}"]`);
