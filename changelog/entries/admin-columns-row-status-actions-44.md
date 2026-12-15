@@ -12,3 +12,5 @@
 - Stale or malformed responses leave the displayed saved revision unchanged.
 - Update the browser audit to activate the saved View through its stable open-action data hook.
 - Align lifecycle button selectors with the shared UI's hyphenated data attributes so saved-row actions are renamed and wired correctly.
+
+- Exercise the shared row hover before clicking Open in the saved Column Set E2E scenario; shared actions intentionally disable pointer events until hover/focus. Verification pending on this commit.

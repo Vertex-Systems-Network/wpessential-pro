@@ -152,6 +152,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await openAdmin(page, 'wpessential-admin-columns');
     const row = page.locator('#wpessential-columns-saved-views tbody tr').filter({ hasText: name });
     await expect(row).toHaveCount(1); // The server-backed list loads after the page.
+    await row.hover(); // Shared CPT row actions become interactive on hover/focus.
     await row.locator('[data-wpe-open-view]').click();
     await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
     // Column cards get new draft ids when reopened, so compare them in order rather than by id.
