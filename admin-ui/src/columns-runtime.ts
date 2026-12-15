@@ -34,7 +34,7 @@ type StatusBootstrap = {
 type LifecycleBootstrap = {
 	ajaxUrl: string;
 	ajaxAction: string;
-	routes: { trash: AjaxRoute; restore: AjaxRoute; delete: AjaxRoute };
+	routes: { status: AjaxRoute; trash: AjaxRoute; restore: AjaxRoute; delete: AjaxRoute };
 };
 type WriteBootstrap = {
 	ajaxUrl: string;
@@ -310,6 +310,7 @@ function parseLifecycleBootstrap( value: unknown ): LifecycleBootstrap | null {
 		typeof value.ajaxAction !== 'string' ||
 		value.ajaxAction === '' ||
 		! isObject( value.routes ) ||
+		! isRoute( value.routes.status, 'admin-columns.status.view' ) ||
 		! isRoute( value.routes.trash, 'admin-columns.trash.view' ) ||
 		! isRoute( value.routes.restore, 'admin-columns.restore.view' ) ||
 		! isRoute( value.routes.delete, 'admin-columns.delete.view' )
@@ -320,6 +321,7 @@ function parseLifecycleBootstrap( value: unknown ): LifecycleBootstrap | null {
 		ajaxUrl: value.ajaxUrl,
 		ajaxAction: value.ajaxAction,
 		routes: {
+			status: value.routes.status,
 			trash: value.routes.trash,
 			restore: value.routes.restore,
 			delete: value.routes.delete,
@@ -1436,7 +1438,7 @@ function wireBrowse(
 					actions.append( document.createTextNode( ' ' ), lifecycle );
 				}
 			}
-			installSavedViewLifecycle( table, valid, lifecycleBootstrap, {
+			const lifecycleTableOptions = installSavedViewLifecycle( table, valid, lifecycleBootstrap, {
 				statusEnabled: statusBootstrap !== null,
 				announce: ( message ) => { status.textContent = message; },
 				changed: ( item ) => {
@@ -1453,6 +1455,7 @@ function wireBrowse(
 				rowSelector: 'tbody > tr[data-wpe-view-id]',
 				itemsLabel: 'Column Sets',
 				perPage: 20,
+				bulk: lifecycleTableOptions.bulk,
 				columns: [
 					{ key: 'name', label: 'Name', visible: true },
 					{ key: 'view_key', label: 'View Key', visible: true },
