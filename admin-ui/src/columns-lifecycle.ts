@@ -7,6 +7,13 @@ type Bootstrap = {
 	routes: { status: Route; trash: Route; restore: Route; delete: Route };
 };
 type LifecycleItem = { id: string; status: string; revision: number; payload: Record<string, unknown> };
+type BulkTableOptions = {
+	actions: (view: string) => Array<[string, string]>;
+	run: (action: string, ids: string[]) => Promise<void>;
+	idOf: (row: HTMLTableRowElement) => string;
+	canApply: (action: string, row: HTMLTableRowElement) => boolean;
+	keepControlsEnabled: boolean;
+};
 type Ui = {
 	runLifecycle: (
 		action: string,
@@ -65,7 +72,7 @@ export function installSavedViewLifecycle(
 		announce: (message: string) => void;
 		changed: (item: Summary) => void;
 	}
-): void {
+): { bulk: BulkTableOptions } {
 	const byId = new Map(items.map((item) => [item.id, item]));
 	const ui = (window as unknown as { wpessentialUi?: Ui }).wpessentialUi;
 	const render = (row: HTMLTableRowElement, item: Summary): void => {
