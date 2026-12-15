@@ -90,7 +90,9 @@ export function installSavedViewLifecycle(
 		}
 		const actions = ui.rowActions(definition);
 		actions.querySelector('[data-wpeDuplicate]')?.remove();
-		actions.querySelectorAll('[data-wpeRowAction="lock"], [data-wpeRowAction="unlock"]').forEach((button) => button.remove());
+		for (const button of Array.from(actions.querySelectorAll('[data-wpeRowAction="lock"], [data-wpeRowAction="unlock"]'))) {
+			button.remove();
+		}
 		for (const child of Array.from(actions.childNodes)) {
 			if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim() === '|') child.remove();
 		}
