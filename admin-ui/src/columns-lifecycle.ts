@@ -31,6 +31,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isDefinitionStatus(value: unknown): value is Summary['status'] {
+	return value === 'draft' || value === 'published' || value === 'disabled' || value === 'archived';
+}
+
 async function post(
 	bootstrap: Bootstrap,
 	route: Route,
@@ -131,7 +135,7 @@ export function installSavedViewLifecycle(
 			!isRecord(candidate) ||
 			candidate.id !== item.id ||
 			candidate.revision !== item.revision + 1 ||
-			!['draft', 'published', 'disabled', 'archived'].includes(String(candidate.status)) ||
+			!isDefinitionStatus(candidate.status) ||
 			!isRecord(candidate.payload) ||
 			candidate.payload.view_key !== item.viewKey
 		) throw new Error('Stale or malformed lifecycle response.');
