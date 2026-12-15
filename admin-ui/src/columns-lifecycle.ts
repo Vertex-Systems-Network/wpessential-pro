@@ -54,15 +54,6 @@ async function post(
 	return decoded.data;
 }
 
-function button(label: string, action: string, id: string): HTMLButtonElement {
-	const element = document.createElement('button');
-	element.type = 'button';
-	element.className = 'button button-secondary';
-	element.dataset.wpeSavedViewLifecycle = action;
-	element.dataset.wpeSavedViewId = id;
-	element.textContent = label;
-	return element;
-}
 
 /** Connects the View list to the revisioned Trash, Restore, and permanent delete routes. */
 export function installSavedViewLifecycle(
@@ -70,7 +61,6 @@ export function installSavedViewLifecycle(
 	items: Summary[],
 	bootstrap: Bootstrap | null,
 	options: {
-		statusEnabled: boolean;
 		announce: (message: string) => void;
 		changed: (item: Summary) => void;
 	}
