@@ -30,6 +30,11 @@ type StatusBootstrap = {
 	ajaxAction: string;
 	routes: { status: AjaxRoute };
 };
+type LifecycleBootstrap = {
+	ajaxUrl: string;
+	ajaxAction: string;
+	routes: { trash: AjaxRoute; restore: AjaxRoute; delete: AjaxRoute };
+};
 type WriteBootstrap = {
 	ajaxUrl: string;
 	ajaxAction: string;
@@ -101,9 +106,24 @@ type SavedSummary = {
 	status: DefinitionStatus;
 	viewKey: string;
 	name: string;
+	trashed: boolean;
+};
+type LifecycleItem = {
+	id: string;
+	status: string;
+	revision: number;
+	payload: Record< string, unknown >;
 };
 type SharedListTableUi = {
 	enhanceTable: ( table: HTMLTableElement, options: Record< string, unknown > ) => void;
+	runLifecycle: (
+		action: string,
+		definitions: LifecycleItem[],
+		context: {
+			noun: { one: string; many: string };
+			send: ( action: string, definition: LifecycleItem ) => Promise< void >;
+		}
+	) => Promise< number >;
 };
 type AjaxEnvelope = {
 	success: boolean;
@@ -394,7 +414,7 @@ function parseSummary( value: unknown ): SavedSummary | null {
 	}
 	const viewKey = definition.payload.view_key;
 	const name = definition.payload.name;
-	if ( ! machineKey( viewKey ) || ! boundedLabel( name ) ) {
+	if ( ! machineKey( viewKey ) || ! boundedLabel( name ) || ( definition.payload.trashed !== undefined && typeof definition.payload.trashed !== 'boolean' ) ) {
 		return null;
 	}
 	return {
@@ -403,6 +423,7 @@ function parseSummary( value: unknown ): SavedSummary | null {
 		status: definition.status,
 		viewKey,
 		name: name.trim(),
+		trashed: definition.payload.trashed === true,
 	};
 }
 
