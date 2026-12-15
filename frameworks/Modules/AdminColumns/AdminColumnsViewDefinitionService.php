@@ -66,9 +66,6 @@ final readonly class AdminColumnsViewDefinitionService {
 		if ( array_key_exists( 'trashed', $payload ) ) {
 			throw new InvalidArgumentException( 'The Admin Columns Trash marker is system managed.' );
 		}
-		if ( array_key_exists( 'trashed', $payload ) ) {
-			throw new InvalidArgumentException( 'The Admin Columns Trash marker is system managed.' );
-		}
 		$normalized = $this->normalizer->normalize( $payload );
 		$viewKey    = $normalized['view_key'] ?? null;
 		if ( ! is_string( $viewKey ) ) {
@@ -101,6 +98,9 @@ final readonly class AdminColumnsViewDefinitionService {
 		?string $id = null,
 		?int $expectedRevision = null,
 	): Definition {
+		if ( array_key_exists( 'trashed', $payload ) ) {
+			throw new InvalidArgumentException( 'The Admin Columns Trash marker is system managed.' );
+		}
 		$normalized = $this->normalizer->normalize( $payload );
 		$viewKey    = $normalized['view_key'] ?? null;
 		if ( ! is_string( $viewKey ) ) {
