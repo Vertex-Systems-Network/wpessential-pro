@@ -137,7 +137,7 @@ export function installSavedViewLifecycle(
 						candidate.payload.view_key !== item.viewKey
 					) throw new Error('Stale or malformed lifecycle response.');
 					const expectedStatus = requested === 'restore' ? 'draft' : item.status === 'published' ? 'disabled' : item.status;
-					if (candidate.status !== expectedStatus || candidate.payload.trashed !== (requested === 'trash')) {
+					if (candidate.status !== expectedStatus || (requested === 'trash' ? candidate.payload.trashed !== true : candidate.payload.trashed !== undefined)) {
 						throw new Error('Lifecycle response state is invalid.');
 					}
 					item.revision = candidate.revision;
