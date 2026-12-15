@@ -98,6 +98,7 @@ type LoadedPayload = {
 	assignment?: JsonObject;
 	layout?: JsonObject;
 	visibility?: JsonObject;
+	trashed?: boolean;
 };
 type LoadedDefinition = DefinitionHeader & { loadedPayload: LoadedPayload };
 type SavedSummary = {
@@ -471,10 +472,12 @@ function parseLoadedDefinition(
 			'assignment',
 			'layout',
 			'visibility',
+			'trashed',
 		] ) ||
 		! machineKey( payload.view_key ) ||
 		! boundedLabel( payload.name ) ||
 		typeof payload.enabled !== 'boolean' ||
+		( payload.trashed !== undefined && typeof payload.trashed !== 'boolean' ) ||
 		! isObject( payload.target ) ||
 		! hasOnlyKeys( payload.target, [ 'type', 'key' ] ) ||
 		typeof payload.target.type !== 'string' ||
@@ -586,6 +589,7 @@ function parseLoadedDefinition(
 			target: { type: target.type, key: target.key },
 			columns,
 			...extras,
+			...( payload.trashed === true ? { trashed: true } : {} ),
 		},
 	};
 }
