@@ -1194,7 +1194,8 @@ function wireBrowse(
 	root: HTMLElement,
 	bootstrap: NonNullable< ReturnType< typeof parseAdminColumnsBootstrap > >,
 	browseBootstrap: BrowseBootstrap,
-	session: EditorSession
+	session: EditorSession,
+	statusBootstrap: StatusBootstrap | null
 ): void {
 	const form = root.querySelector( '.wpessential-columns__form' );
 	const status = root.querySelector( '.wpessential-columns__status' );
@@ -1277,11 +1278,54 @@ function wireBrowse(
 			loading = false;
 		}
 	};
-	table.addEventListener( 'click', ( event ) => {
+	table.addEventListener( 'click', async ( event ) => {
 		const target = event.target;
-		if ( ! ( target instanceof HTMLButtonElement ) || target.dataset.wpeOpenView === undefined ) return;
-		const summary = summaries.get( target.dataset.wpeOpenView );
-		if ( summary ) void open( summary );
+		if ( ! ( target instanceof HTMLButtonElement ) ) return;
+		if ( target.dataset.wpeOpenView !== undefined ) {
+			const summary = summaries.get( target.dataset.wpeOpenView );
+			if ( summary ) void open( summary );
+			return;
+		}
+		const id = target.dataset.wpeStatusView;
+		const summary = id ? summaries.get( id ) : undefined;
+		if ( ! summary || ! statusBootstrap || loading ) return;
+		const nextStatus: DefinitionStatus = summary.status === 'published' ? 'disabled' : 'published';
+		try {
+			loading = true;
+			target.disabled = true;
+			const data = await postRoute(
+				statusBootstrap.ajaxUrl,
+				statusBootstrap.ajaxAction,
+				statusBootstrap.routes.status,
+				{ id: summary.id, expected_revision: summary.revision, status: nextStatus }
+			);
+			const definition = isObject( data ) ? parseDefinitionHeader( data.definition ) : null;
+			if (
+				definition === null ||
+				definition.id !== summary.id ||
+				definition.revision !== summary.revision + 1 ||
+				definition.status !== nextStatus ||
+				definition.payload.view_key !== summary.viewKey
+			) throw new Error( 'Stale or malformed status response.' );
+			const refreshed = { ...summary, revision: definition.revision, status: definition.status };
+			summaries.set( refreshed.id, refreshed );
+			const row = table.querySelector< HTMLTableRowElement >( `tr[data-wpe-view-id="${ CSS.escape( refreshed.id ) }"]` );
+			if ( row?.cells[ 2 ] ) row.cells[ 2 ].textContent = refreshed.status;
+			const revision = row?.querySelector< HTMLElement >( '[data-wpe-view-revision]' );
+			if ( revision ) revision.textContent = String( refreshed.revision );
+			target.textContent = refreshed.status === 'published' ? 'Deactivate' : 'Activate';
+			if ( session.definitionId === refreshed.id ) {
+				session.revision = refreshed.revision;
+				session.status = refreshed.status;
+				root.dispatchEvent( new CustomEvent( 'wpessential:columns-session-changed' ) );
+			}
+			status.textContent = `${ refreshed.name } changed to ${ refreshed.status } at revision ${ refreshed.revision }.`;
+		} catch {
+			status.textContent = 'Column Set status could not be changed. Its saved revision was preserved; reopen the list and retry.';
+		} finally {
+			loading = false;
+			target.disabled = false;
+		}
 	} );
 
 	void ( async () => {
@@ -1331,6 +1375,14 @@ function wireBrowse(
 				button.dataset.wpeOpenView = item.id;
 				button.textContent = 'Open';
 				actions.append( button );
+				if ( statusBootstrap ) {
+					const lifecycle = document.createElement( 'button' );
+					lifecycle.type = 'button';
+					lifecycle.className = 'button button-secondary';
+					lifecycle.dataset.wpeStatusView = item.id;
+					lifecycle.textContent = item.status === 'published' ? 'Deactivate' : 'Activate';
+					actions.append( document.createTextNode( ' ' ), lifecycle );
+				}
 			}
 			const ui = ( window as unknown as { wpessentialUi?: SharedListTableUi } ).wpessentialUi;
 			ui?.enhanceTable( table, {
@@ -2473,7 +2525,7 @@ function boot(): void {
 		}
 		const browseBootstrap = parseBrowseBootstrap( raw );
 		if ( browseBootstrap !== null ) {
-			wireBrowse( root, bootstrap, browseBootstrap, session );
+			wireBrowse( root, bootstrap, browseBootstrap, session, parseStatusBootstrap( raw ) );
 		}
 		const statusBootstrap = parseStatusBootstrap( raw );
 		if ( statusBootstrap !== null ) {
