@@ -1441,7 +1441,6 @@ function wireBrowse(
 				}
 			}
 			const lifecycleTableOptions = installSavedViewLifecycle( table, valid, lifecycleBootstrap, {
-				statusEnabled: statusBootstrap !== null,
 				announce: ( message ) => { status.textContent = message; },
 				changed: ( item ) => {
 					summaries.set( item.id, item );
