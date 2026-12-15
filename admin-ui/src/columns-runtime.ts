@@ -1365,6 +1365,7 @@ function wireBrowse(
 			summaries.set( refreshed.id, refreshed );
 			const row = table.querySelector< HTMLTableRowElement >( `tr[data-wpe-view-id="${ CSS.escape( refreshed.id ) }"]` );
 			if ( row?.cells[ 2 ] ) row.cells[ 2 ].textContent = refreshed.status;
+			if ( row ) row.dataset.wpeStatus = refreshed.status;
 			const revision = row?.querySelector< HTMLElement >( '[data-wpe-view-revision]' );
 			if ( revision ) revision.textContent = String( refreshed.revision );
 			target.textContent = refreshed.status === 'published' ? 'Deactivate' : 'Activate';
@@ -1465,12 +1466,13 @@ function wireBrowse(
 				],
 				sortable: [ { column: 0 }, { column: 1 }, { column: 3, numeric: true } ],
 				views: [
-					{ key: 'all', label: 'All', match: () => true },
-					...Array.from( new Set( valid.map( ( item ) => item.status ) ) ).map( ( value ) => ( {
+					{ key: 'all', label: 'All', match: ( row: HTMLTableRowElement ) => row.dataset.wpeTrashed !== '1' },
+					...Array.from( new Set( valid.filter( ( item ) => ! item.trashed ).map( ( item ) => item.status ) ) ).map( ( value ) => ( {
 						key: value,
 						label: value.charAt( 0 ).toUpperCase() + value.slice( 1 ),
-						match: ( row: HTMLTableRowElement ) => row.cells[ 2 ]?.textContent === value,
+						match: ( row: HTMLTableRowElement ) => row.dataset.wpeTrashed !== '1' && row.dataset.wpeStatus === value,
 					} ) ),
+					{ key: 'trash', label: 'Trash', match: ( row: HTMLTableRowElement ) => row.dataset.wpeTrashed === '1' },
 				],
 			} );
 			status.textContent =
