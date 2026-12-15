@@ -4,7 +4,7 @@ type Definition = { id: string; revision: number; status: string; payload: Recor
 type Bootstrap = {
 	ajaxUrl: string;
 	ajaxAction: string;
-	routes: { trash: Route; restore: Route; delete: Route };
+	routes: { status: Route; trash: Route; restore: Route; delete: Route };
 };
 type LifecycleItem = { id: string; status: string; revision: number; payload: Record<string, unknown> };
 type Ui = {
@@ -101,13 +101,61 @@ export function installSavedViewLifecycle(
 		const row = table.querySelector<HTMLTableRowElement>(`tr[data-wpe-view-id="${CSS.escape(item.id)}"]`);
 		if (row) render(row, item);
 	}
+	const sendOne = async (requested: string, item: Summary): Promise<void> => {
+		const route = requested === 'trash' ? bootstrap?.routes.trash : requested === 'restore' ? bootstrap?.routes.restore : requested === 'delete' ? bootstrap?.routes.delete : bootstrap?.routes.status;
+		if (!bootstrap || !route) throw new Error('Lifecycle route is unavailable.');
+		const request: Record<string, unknown> = { id: item.id, expected_revision: item.revision };
+		if (requested === 'publish' || requested === 'disable') request.status = requested === 'disable' ? 'disabled' : 'published';
+		const data = await post(bootstrap, route, request);
+		if (requested === 'delete') {
+			if (!isRecord(data) || data.deleted !== item.id) throw new Error('Invalid permanent delete response.');
+			byId.delete(item.id);
+			table.querySelector(`tr[data-wpe-view-id="${CSS.escape(item.id)}"]`)?.remove();
+			options.announce(`${item.name} was permanently deleted.`);
+			return;
+		}
+		const candidate = isRecord(data) ? data.definition : null;
+		if (
+			!isRecord(candidate) ||
+			candidate.id !== item.id ||
+			candidate.revision !== item.revision + 1 ||
+			!isRecord(candidate.payload) ||
+			candidate.payload.view_key !== item.viewKey
+		) throw new Error('Stale or malformed lifecycle response.');
+		const expectedStatus = requested === 'restore' ? 'draft' : requested === 'trash' && item.status === 'published' ? 'disabled' : requested === 'trash' ? item.status : requested === 'disable' ? 'disabled' : 'published';
+		if (
+			candidate.status !== expectedStatus ||
+			(requested === 'trash' && candidate.payload.trashed !== true) ||
+			(requested === 'restore' && candidate.payload.trashed !== undefined)
+		) throw new Error('Lifecycle response state is invalid.');
+		item.revision = candidate.revision;
+		item.status = candidate.status;
+		item.trashed = requested === 'trash';
+		const row = table.querySelector<HTMLTableRowElement>(`tr[data-wpe-view-id="${CSS.escape(item.id)}"]`);
+		if (row) {
+			if (row.cells[2]) row.cells[2].textContent = item.status;
+			const revision = row.querySelector<HTMLElement>('[data-wpe-view-revision]');
+			if (revision) revision.textContent = String(item.revision);
+			render(row, item);
+		}
+		options.changed(item);
+		options.announce(`${item.name} updated to ${item.trashed ? 'Trash' : item.status} at revision ${item.revision}.`);
+	};
+	const lifecycleContext = {
+		noun: { one: 'Column Set', many: 'Column Sets' },
+		send: async (action: string, definition: LifecycleItem): Promise<void> => {
+			const item = byId.get(definition.id);
+			if (!item) throw new Error('Column Set is no longer in the list.');
+			await sendOne(action, item);
+		},
+	};
 	table.addEventListener('click', async (event) => {
 		const target = event.target;
 		if (!(target instanceof HTMLButtonElement)) return;
 		const action = target.dataset.wpeSavedViewLifecycle;
 		const id = target.dataset.wpeSavedViewId;
 		const item = action && id ? byId.get(id) : undefined;
-		if (!action || !item || !bootstrap || !ui) return;
+		if (!action || !item || !ui) return;
 		const definition: LifecycleItem = {
 			id: item.id,
 			status: item.status,
@@ -116,48 +164,41 @@ export function installSavedViewLifecycle(
 		};
 		try {
 			target.disabled = true;
-			await ui.runLifecycle(action, [definition], {
-				noun: { one: 'Column Set', many: 'Column Sets' },
-				send: async (requested) => {
-					const route = requested === 'trash' ? bootstrap.routes.trash : requested === 'restore' ? bootstrap.routes.restore : bootstrap.routes.delete;
-					const data = await post(bootstrap, route, { id: item.id, expected_revision: item.revision });
-					if (requested === 'delete') {
-						if (!isRecord(data) || data.deleted !== item.id) throw new Error('Invalid permanent delete response.');
-						byId.delete(item.id);
-						table.querySelector(`tr[data-wpe-view-id="${CSS.escape(item.id)}"]`)?.remove();
-						options.announce(`${item.name} was permanently deleted.`);
-						return;
-					}
-					const candidate = isRecord(data) ? data.definition : null;
-					if (
-						!isRecord(candidate) ||
-						candidate.id !== item.id ||
-						candidate.revision !== item.revision + 1 ||
-						!isRecord(candidate.payload) ||
-						candidate.payload.view_key !== item.viewKey
-					) throw new Error('Stale or malformed lifecycle response.');
-					const expectedStatus = requested === 'restore' ? 'draft' : item.status === 'published' ? 'disabled' : item.status;
-					if (candidate.status !== expectedStatus || (requested === 'trash' ? candidate.payload.trashed !== true : candidate.payload.trashed !== undefined)) {
-						throw new Error('Lifecycle response state is invalid.');
-					}
-					item.revision = candidate.revision;
-					item.status = candidate.status;
-					item.trashed = requested === 'trash';
-					const row = table.querySelector<HTMLTableRowElement>(`tr[data-wpe-view-id="${CSS.escape(item.id)}"]`);
-					if (row) {
-						if (row.cells[2]) row.cells[2].textContent = item.status;
-						const revision = row.querySelector<HTMLElement>('[data-wpe-view-revision]');
-						if (revision) revision.textContent = String(item.revision);
-						render(row, item);
-					}
-					options.changed(item);
-					options.announce(`${item.name} moved to ${item.trashed ? 'Trash' : 'Draft'} at revision ${item.revision}.`);
-				},
-			});
+			await ui.runLifecycle(action, [definition], lifecycleContext);
 		} catch {
 			options.announce('Column Set lifecycle action failed. The last confirmed revision remains unchanged; refresh and retry if it was edited elsewhere.');
 		} finally {
 			target.disabled = false;
 		}
 	});
+	return {
+		bulk: {
+			actions: (view: string): Array<[string, string]> =>
+				view === 'trash'
+					? [['restore', 'Restore'], ['delete', 'Delete permanently']]
+					: [['publish', 'Activate'], ['disable', 'Deactivate'], ['trash', 'Move to Trash']],
+			run: async (action: string, ids: string[]): Promise<void> => {
+				if (!ui) throw new Error('Shared WPEssential lifecycle UI is unavailable.');
+				const definitions = ids.map((id) => byId.get(id)).filter((item): item is Summary => item !== undefined).map((item) => ({
+					id: item.id,
+					status: item.status,
+					revision: item.revision,
+					payload: { trashed: item.trashed },
+				}));
+				await ui.runLifecycle(action, definitions, lifecycleContext);
+			},
+			idOf: (row: HTMLTableRowElement): string => row.dataset.wpeViewId ?? '',
+			canApply: (action: string, row: HTMLTableRowElement): boolean => {
+				const trashed = row.dataset.wpeTrashed === '1';
+				const status = row.dataset.wpeStatus;
+				if (action === 'trash') return !trashed;
+				if (action === 'restore' || action === 'delete') return trashed;
+				if (action === 'publish') return !trashed && status !== 'published';
+				if (action === 'disable') return !trashed && status === 'published';
+				return false;
+			},
+			keepControlsEnabled: true,
+		},
+	};
+
 }
