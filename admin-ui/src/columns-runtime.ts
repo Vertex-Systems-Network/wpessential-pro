@@ -1261,7 +1261,7 @@ function wireBrowse(
 	}
 
 	const field = document.createElement( 'section' );
-	field.className = 'wpessential-columns__field wpessential-columns__saved-views';
+	field.className = 'wpessential-columns__saved-views';
 	const heading = document.createElement( 'h2' );
 	heading.textContent = 'Saved Column Sets';
 	const help = document.createElement( 'p' );
