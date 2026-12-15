@@ -24,6 +24,7 @@ final readonly class AdminColumnsViewDefinitionNormalizer {
 		'layout',
 		'columns',
 		'visibility',
+		'trashed',
 	];
 
 	private const TARGET_TYPES     = [ 'post_type', 'taxonomy', 'users', 'comments', 'media' ];
@@ -62,6 +63,9 @@ final readonly class AdminColumnsViewDefinitionNormalizer {
 			'target'   => $target,
 			'columns'  => $columns,
 		];
+		if ( array_key_exists( 'trashed', $payload ) ) {
+			$normalized['trashed'] = $this->boolean( $payload['trashed'], 'View trashed' );
+		}
 
 		if ( array_key_exists( 'assignment', $payload ) ) {
 			$normalized['assignment'] = $this->assignment( $payload['assignment'] );

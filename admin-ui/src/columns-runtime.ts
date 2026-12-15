@@ -7,6 +7,7 @@ import {
 	writeColumnLayout,
 	parseAdminColumnsBootstrap,
 } from './columns';
+import { installSavedViewLifecycle } from './columns-lifecycle';
 
 type JsonObject = Record< string, unknown >;
 type AjaxRoute = { type: string; nonce: string };
@@ -29,6 +30,11 @@ type StatusBootstrap = {
 	ajaxUrl: string;
 	ajaxAction: string;
 	routes: { status: AjaxRoute };
+};
+type LifecycleBootstrap = {
+	ajaxUrl: string;
+	ajaxAction: string;
+	routes: { status: AjaxRoute; trash: AjaxRoute; restore: AjaxRoute; delete: AjaxRoute };
 };
 type WriteBootstrap = {
 	ajaxUrl: string;
@@ -93,6 +99,7 @@ type LoadedPayload = {
 	assignment?: JsonObject;
 	layout?: JsonObject;
 	visibility?: JsonObject;
+	trashed?: boolean;
 };
 type LoadedDefinition = DefinitionHeader & { loadedPayload: LoadedPayload };
 type SavedSummary = {
@@ -101,6 +108,24 @@ type SavedSummary = {
 	status: DefinitionStatus;
 	viewKey: string;
 	name: string;
+	trashed: boolean;
+};
+type LifecycleItem = {
+	id: string;
+	status: string;
+	revision: number;
+	payload: Record< string, unknown >;
+};
+type SharedListTableUi = {
+	enhanceTable: ( table: HTMLTableElement, options: Record< string, unknown > ) => void;
+	runLifecycle: (
+		action: string,
+		definitions: LifecycleItem[],
+		context: {
+			noun: { one: string; many: string };
+			send: ( action: string, definition: LifecycleItem ) => Promise< void >;
+		}
+	) => Promise< number >;
 };
 type AjaxEnvelope = {
 	success: boolean;
@@ -277,6 +302,33 @@ function parseStatusBootstrap( value: unknown ): StatusBootstrap | null {
 	};
 }
 
+function parseLifecycleBootstrap( value: unknown ): LifecycleBootstrap | null {
+	if (
+		! isObject( value ) ||
+		typeof value.ajaxUrl !== 'string' ||
+		value.ajaxUrl === '' ||
+		typeof value.ajaxAction !== 'string' ||
+		value.ajaxAction === '' ||
+		! isObject( value.routes ) ||
+		! isRoute( value.routes.status, 'admin-columns.status.view' ) ||
+		! isRoute( value.routes.trash, 'admin-columns.trash.view' ) ||
+		! isRoute( value.routes.restore, 'admin-columns.restore.view' ) ||
+		! isRoute( value.routes.delete, 'admin-columns.delete.view' )
+	) {
+		return null;
+	}
+	return {
+		ajaxUrl: value.ajaxUrl,
+		ajaxAction: value.ajaxAction,
+		routes: {
+			status: value.routes.status,
+			trash: value.routes.trash,
+			restore: value.routes.restore,
+			delete: value.routes.delete,
+		},
+	};
+}
+
 function parseWriteBootstrap( value: unknown ): WriteBootstrap | null {
 	if (
 		! isObject( value ) ||
@@ -391,7 +443,7 @@ function parseSummary( value: unknown ): SavedSummary | null {
 	}
 	const viewKey = definition.payload.view_key;
 	const name = definition.payload.name;
-	if ( ! machineKey( viewKey ) || ! boundedLabel( name ) ) {
+	if ( ! machineKey( viewKey ) || ! boundedLabel( name ) || ( definition.payload.trashed !== undefined && typeof definition.payload.trashed !== 'boolean' ) ) {
 		return null;
 	}
 	return {
@@ -400,6 +452,7 @@ function parseSummary( value: unknown ): SavedSummary | null {
 		status: definition.status,
 		viewKey,
 		name: name.trim(),
+		trashed: definition.payload.trashed === true,
 	};
 }
 
@@ -422,10 +475,12 @@ function parseLoadedDefinition(
 			'assignment',
 			'layout',
 			'visibility',
+			'trashed',
 		] ) ||
 		! machineKey( payload.view_key ) ||
 		! boundedLabel( payload.name ) ||
 		typeof payload.enabled !== 'boolean' ||
+		( payload.trashed !== undefined && typeof payload.trashed !== 'boolean' ) ||
 		! isObject( payload.target ) ||
 		! hasOnlyKeys( payload.target, [ 'type', 'key' ] ) ||
 		typeof payload.target.type !== 'string' ||
@@ -537,6 +592,7 @@ function parseLoadedDefinition(
 			target: { type: target.type, key: target.key },
 			columns,
 			...extras,
+			...( payload.trashed === true ? { trashed: true } : {} ),
 		},
 	};
 }
@@ -1191,7 +1247,9 @@ function wireBrowse(
 	root: HTMLElement,
 	bootstrap: NonNullable< ReturnType< typeof parseAdminColumnsBootstrap > >,
 	browseBootstrap: BrowseBootstrap,
-	session: EditorSession
+	session: EditorSession,
+	statusBootstrap: StatusBootstrap | null,
+	lifecycleBootstrap: LifecycleBootstrap | null
 ): void {
 	const form = root.querySelector( '.wpessential-columns__form' );
 	const status = root.querySelector( '.wpessential-columns__status' );
@@ -1202,43 +1260,36 @@ function wireBrowse(
 		return;
 	}
 
-	const field = document.createElement( 'div' );
-	field.className = 'wpessential-columns__field';
-	const label = document.createElement( 'label' );
-	label.className = 'wpessential-columns__label';
-	label.htmlFor = 'wpessential-columns-saved-view';
-	label.textContent = 'Saved Column Set';
-	const select = document.createElement( 'select' );
-	select.id = 'wpessential-columns-saved-view';
-	select.append( new Option( 'Select a saved Column Set', '' ) );
-	const load = document.createElement( 'button' );
-	load.type = 'button';
-	load.className = 'button';
-	load.textContent = 'Open selected';
-	load.disabled = true;
+	const field = document.createElement( 'section' );
+	field.className = 'wpessential-columns__saved-views';
+	const heading = document.createElement( 'h2' );
+	heading.textContent = 'Saved Column Sets';
 	const help = document.createElement( 'p' );
 	help.className = 'description';
 	help.textContent =
-		'Opening reloads only a canonical revisioned View definition. It does not execute Query or mutate row data.';
-	field.append( label, select, load, help );
+		'Open a revisioned Column Set to edit it. List search, status views, sorting, and paging use the shared WPEssential table.';
+	const table = document.createElement( 'table' );
+	table.id = 'wpessential-columns-saved-views';
+	table.className = 'widefat striped';
+	const head = table.createTHead().insertRow();
+	for ( const title of [ 'Name', 'View Key', 'Status', 'Revision', 'Actions' ] ) {
+		const cell = document.createElement( 'th' );
+		cell.scope = 'col';
+		cell.textContent = title;
+		head.append( cell );
+	}
+	table.createTBody();
+	field.append( heading, help, table );
 	form.prepend( field );
 
 	let summaries = new Map< string, SavedSummary >();
 	let loading = false;
-	select.addEventListener( 'change', () => {
-		load.disabled = loading || ! summaries.has( select.value );
-	} );
-	load.addEventListener( 'click', async () => {
+	const open = async ( summary: SavedSummary ): Promise< void > => {
 		if ( loading ) {
-			return;
-		}
-		const summary = summaries.get( select.value );
-		if ( ! summary ) {
 			return;
 		}
 		try {
 			loading = true;
-			load.disabled = true;
 			status.textContent = 'Opening saved Column Set definition…';
 			const data = await postRoute(
 				browseBootstrap.ajaxUrl,
@@ -1268,25 +1319,74 @@ function wireBrowse(
 				status: definition.status,
 				viewKey: definition.loadedPayload.viewKey,
 				name: definition.loadedPayload.name,
+				trashed: definition.loadedPayload.trashed === true,
 			};
 			summaries.set( definition.id, refreshed );
-			const selected = select.selectedOptions.item( 0 );
-			if ( selected ) {
-				selected.textContent = `${ refreshed.name } — ${ refreshed.status } — r${ refreshed.revision }`;
-			}
+			const revisionCell = table.querySelector< HTMLElement >(
+				`tr[data-wpe-view-id="${ CSS.escape( refreshed.id ) }"] [data-wpe-view-revision]`
+			);
+			if ( revisionCell ) revisionCell.textContent = String( refreshed.revision );
 		} catch {
 			status.textContent =
 				'Saved Column Set could not be opened. The current authored draft was not replaced by an unvalidated response.';
 		} finally {
 			loading = false;
-			load.disabled = ! summaries.has( select.value );
+		}
+	};
+	table.addEventListener( 'click', async ( event ) => {
+		const target = event.target;
+		if ( ! ( target instanceof HTMLButtonElement ) ) return;
+		if ( target.dataset.wpeOpenView !== undefined ) {
+			const summary = summaries.get( target.dataset.wpeOpenView );
+			if ( summary ) void open( summary );
+			return;
+		}
+		const id = target.dataset.wpeStatusView;
+		const summary = id ? summaries.get( id ) : undefined;
+		if ( ! summary || ! statusBootstrap || loading ) return;
+		const nextStatus: DefinitionStatus = summary.status === 'published' ? 'disabled' : 'published';
+		try {
+			loading = true;
+			target.disabled = true;
+			const data = await postRoute(
+				statusBootstrap.ajaxUrl,
+				statusBootstrap.ajaxAction,
+				statusBootstrap.routes.status,
+				{ id: summary.id, expected_revision: summary.revision, status: nextStatus }
+			);
+			const definition = isObject( data ) ? parseDefinitionHeader( data.definition ) : null;
+			if (
+				definition === null ||
+				definition.id !== summary.id ||
+				definition.revision !== summary.revision + 1 ||
+				definition.status !== nextStatus ||
+				definition.payload.view_key !== summary.viewKey
+			) throw new Error( 'Stale or malformed status response.' );
+			const refreshed = { ...summary, revision: definition.revision, status: definition.status };
+			summaries.set( refreshed.id, refreshed );
+			const row = table.querySelector< HTMLTableRowElement >( `tr[data-wpe-view-id="${ CSS.escape( refreshed.id ) }"]` );
+			if ( row?.cells[ 2 ] ) row.cells[ 2 ].textContent = refreshed.status;
+			if ( row ) row.dataset.wpeStatus = refreshed.status;
+			const revision = row?.querySelector< HTMLElement >( '[data-wpe-view-revision]' );
+			if ( revision ) revision.textContent = String( refreshed.revision );
+			target.textContent = refreshed.status === 'published' ? 'Deactivate' : 'Activate';
+			if ( session.definitionId === refreshed.id ) {
+				session.revision = refreshed.revision;
+				session.status = refreshed.status;
+				root.dispatchEvent( new CustomEvent( 'wpessential:columns-session-changed' ) );
+			}
+			status.textContent = `${ refreshed.name } changed to ${ refreshed.status } at revision ${ refreshed.revision }.`;
+		} catch {
+			status.textContent = 'Column Set status could not be changed. Its saved revision was preserved; reopen the list and retry.';
+		} finally {
+			loading = false;
+			target.disabled = false;
 		}
 	} );
 
 	void ( async () => {
 		try {
 			loading = true;
-			load.disabled = true;
 			const data = await postRoute(
 				browseBootstrap.ajaxUrl,
 				browseBootstrap.ajaxAction,
@@ -1308,17 +1408,73 @@ function wireBrowse(
 				left.name.localeCompare( right.name )
 			);
 			summaries = new Map( valid.map( ( item ) => [ item.id, item ] ) );
-			select.replaceChildren(
-				new Option( 'Select a saved Column Set', '' )
-			);
+			const body = table.tBodies[ 0 ];
+			if ( ! body ) throw new Error( 'Saved Column Set table is unavailable.' );
+			body.replaceChildren();
 			for ( const item of valid ) {
-				select.append(
-					new Option(
-						`${ item.name } — ${ item.status } — r${ item.revision }`,
-						item.id
-					)
-				);
+				const row = body.insertRow();
+				row.dataset.wpeViewId = item.id;
+				for ( const [ index, value ] of [ item.name, item.viewKey, item.status ].entries() ) {
+					const cell = row.insertCell();
+					cell.dataset.wpeColumn = [ 'name', 'view_key', 'status' ][ index ];
+					cell.textContent = value;
+				}
+				const revision = row.insertCell();
+				revision.dataset.wpeColumn = 'revision';
+				revision.dataset.wpeViewRevision = '1';
+				revision.textContent = String( item.revision );
+				const actions = row.insertCell();
+				actions.dataset.wpeColumn = 'actions';
+				const button = document.createElement( 'button' );
+				button.type = 'button';
+				button.className = 'button button-secondary';
+				button.dataset.wpeOpenView = item.id;
+				button.textContent = 'Open';
+				actions.append( button );
+				if ( statusBootstrap ) {
+					const lifecycle = document.createElement( 'button' );
+					lifecycle.type = 'button';
+					lifecycle.className = 'button button-secondary';
+					lifecycle.dataset.wpeStatusView = item.id;
+					lifecycle.textContent = item.status === 'published' ? 'Deactivate' : 'Activate';
+					actions.append( document.createTextNode( ' ' ), lifecycle );
+				}
 			}
+			const lifecycleTableOptions = installSavedViewLifecycle( table, valid, lifecycleBootstrap, {
+				announce: ( message ) => { status.textContent = message; },
+				changed: ( item ) => {
+					summaries.set( item.id, item );
+					if ( session.definitionId === item.id ) {
+						session.revision = item.revision;
+						session.status = item.status as DefinitionStatus;
+						root.dispatchEvent( new CustomEvent( 'wpessential:columns-session-changed' ) );
+					}
+				},
+			} );
+			const ui = ( window as unknown as { wpessentialUi?: SharedListTableUi } ).wpessentialUi;
+			ui?.enhanceTable( table, {
+				rowSelector: 'tbody > tr[data-wpe-view-id]',
+				itemsLabel: 'Column Sets',
+				perPage: 20,
+				bulk: lifecycleTableOptions.bulk,
+				columns: [
+					{ key: 'name', label: 'Name', visible: true },
+					{ key: 'view_key', label: 'View Key', visible: true },
+					{ key: 'status', label: 'Status', visible: true },
+					{ key: 'revision', label: 'Revision', visible: true },
+					{ key: 'actions', label: 'Actions', visible: true },
+				],
+				sortable: [ { column: 0 }, { column: 1 }, { column: 3, numeric: true } ],
+				views: [
+					{ key: 'all', label: 'All', match: ( row: HTMLTableRowElement ) => row.dataset.wpeTrashed !== '1' },
+					...Array.from( new Set( valid.filter( ( item ) => ! item.trashed ).map( ( item ) => item.status ) ) ).map( ( value ) => ( {
+						key: value,
+						label: value.charAt( 0 ).toUpperCase() + value.slice( 1 ),
+						match: ( row: HTMLTableRowElement ) => row.dataset.wpeTrashed !== '1' && row.dataset.wpeStatus === value,
+					} ) ),
+					{ key: 'trash', label: 'Trash', match: ( row: HTMLTableRowElement ) => row.dataset.wpeTrashed === '1' },
+				],
+			} );
 			status.textContent =
 				valid.length === 0
 					? 'No saved Column Sets are available. The new authored draft remains usable.'
@@ -1326,8 +1482,6 @@ function wireBrowse(
 							valid.length === 1 ? '' : 's'
 					  } available to reopen.`;
 		} catch {
-			select.disabled = true;
-			load.disabled = true;
 			status.textContent =
 				'Saved Column Sets are unavailable. The new authored draft and certified Save path remain usable.';
 		} finally {
@@ -2440,7 +2594,7 @@ function boot(): void {
 		}
 		const browseBootstrap = parseBrowseBootstrap( raw );
 		if ( browseBootstrap !== null ) {
-			wireBrowse( root, bootstrap, browseBootstrap, session );
+			wireBrowse( root, bootstrap, browseBootstrap, session, parseStatusBootstrap( raw ), parseLifecycleBootstrap( raw ) );
 		}
 		const statusBootstrap = parseStatusBootstrap( raw );
 		if ( statusBootstrap !== null ) {

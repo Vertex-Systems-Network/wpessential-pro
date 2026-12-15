@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Closure;
 use InvalidArgumentException;
 use RuntimeException;
+use WPEssential\Contracts\DefinitionDeletableRepositoryInterface;
 use WPEssential\Contracts\DefinitionRepositoryInterface;
 use WPEssential\Platform\Definitions\Definition;
 use WPEssential\Platform\Definitions\DefinitionStatus;
@@ -62,6 +63,9 @@ final readonly class AdminColumnsViewDefinitionService {
 			throw new RuntimeException( 'Imported Admin Columns View id already exists.' );
 		}
 
+		if ( array_key_exists( 'trashed', $payload ) ) {
+			throw new InvalidArgumentException( 'The Admin Columns Trash marker is system managed.' );
+		}
 		$normalized = $this->normalizer->normalize( $payload );
 		$viewKey    = $normalized['view_key'] ?? null;
 		if ( ! is_string( $viewKey ) ) {
@@ -94,6 +98,9 @@ final readonly class AdminColumnsViewDefinitionService {
 		?string $id = null,
 		?int $expectedRevision = null,
 	): Definition {
+		if ( array_key_exists( 'trashed', $payload ) ) {
+			throw new InvalidArgumentException( 'The Admin Columns Trash marker is system managed.' );
+		}
 		$normalized = $this->normalizer->normalize( $payload );
 		$viewKey    = $normalized['view_key'] ?? null;
 		if ( ! is_string( $viewKey ) ) {
@@ -104,6 +111,9 @@ final readonly class AdminColumnsViewDefinitionService {
 		if ( $id !== null ) {
 			$existing = $this->owned( $id );
 			$this->assertExpectedRevision( $existing, $expectedRevision );
+			if ( ( $existing->payload['trashed'] ?? false ) === true ) {
+				throw new RuntimeException( 'Admin Columns View is in the Trash and cannot be edited.' );
+			}
 			$existingKey = $existing->payload['view_key'] ?? null;
 			if ( ! is_string( $existingKey ) || $existingKey !== $viewKey ) {
 				throw new InvalidArgumentException( 'Admin Columns View key is immutable after creation.' );
@@ -133,6 +143,9 @@ final readonly class AdminColumnsViewDefinitionService {
 	public function changeStatus( string $id, DefinitionStatus $status, int $expectedRevision ): Definition {
 		$existing = $this->owned( $id );
 		$this->assertExpectedRevision( $existing, $expectedRevision );
+		if ( ( $existing->payload['trashed'] ?? false ) === true ) {
+			throw new RuntimeException( 'Admin Columns View is in the Trash and cannot change status.' );
+		}
 		$normalized = $this->normalizer->normalize( $existing->payload );
 
 		$candidate = new Definition(
@@ -143,6 +156,62 @@ final readonly class AdminColumnsViewDefinitionService {
 			ownerSurfaceId: $existing->ownerSurfaceId,
 			status: $status,
 			payload: $normalized,
+			revision: $existing->revision + 1,
+			dependencies: $existing->dependencies,
+		);
+		$candidate = $this->withChecksum( $candidate );
+		$this->definitions->save( $candidate );
+		return $candidate;
+	}
+
+	public function trash( string $id, int $expectedRevision ): Definition {
+		$existing = $this->owned( $id );
+		$this->assertExpectedRevision( $existing, $expectedRevision );
+		if ( ( $existing->payload['trashed'] ?? false ) === true ) {
+			throw new InvalidArgumentException( 'Admin Columns View is already in the Trash.' );
+		}
+		$payload = $existing->payload;
+		$payload['trashed'] = true;
+		$status = $existing->status === DefinitionStatus::Published ? DefinitionStatus::Disabled : $existing->status;
+		return $this->persistLifecycle( $existing, $status, $payload );
+	}
+
+	public function restore( string $id, int $expectedRevision ): Definition {
+		$existing = $this->owned( $id );
+		$this->assertExpectedRevision( $existing, $expectedRevision );
+		if ( ( $existing->payload['trashed'] ?? false ) !== true ) {
+			throw new InvalidArgumentException( 'Admin Columns View is not in the Trash.' );
+		}
+		$payload = $existing->payload;
+		unset( $payload['trashed'] );
+		return $this->persistLifecycle( $existing, DefinitionStatus::Draft, $payload );
+	}
+
+	public function permanentlyDelete( string $id, int $expectedRevision ): string {
+		$existing = $this->owned( $id );
+		$this->assertExpectedRevision( $existing, $expectedRevision );
+		if ( ( $existing->payload['trashed'] ?? false ) !== true ) {
+			throw new InvalidArgumentException( 'Move this Admin Columns View to the Trash before deleting it permanently.' );
+		}
+		if ( ! $this->definitions instanceof DefinitionDeletableRepositoryInterface ) {
+			throw new RuntimeException( 'This site cannot permanently delete Admin Columns Views.' );
+		}
+		if ( ! $this->definitions->deleteIfCurrentRevision( $existing->id, $existing->revision ) ) {
+			throw new RuntimeException( 'Admin Columns View write conflict: the definition changed before permanent deletion.' );
+		}
+		return $existing->id;
+	}
+
+	/** @param array<string,mixed> $payload */
+	private function persistLifecycle( Definition $existing, DefinitionStatus $status, array $payload ): Definition {
+		$candidate = new Definition(
+			id: $existing->id,
+			slug: $existing->slug,
+			type: $existing->type,
+			schemaVersion: $existing->schemaVersion,
+			ownerSurfaceId: $existing->ownerSurfaceId,
+			status: $status,
+			payload: $payload,
 			revision: $existing->revision + 1,
 			dependencies: $existing->dependencies,
 		);

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use WPEssential\Contracts\CapabilityCheckerInterface;
+use WPEssential\Contracts\DefinitionDeletableRepositoryInterface;
 use WPEssential\Contracts\DefinitionRepositoryInterface;
 use WPEssential\Contracts\QueryReadConsumerInterface;
 use WPEssential\Kernel\ServiceRegistry;
@@ -52,6 +53,48 @@ final class AdminColumnsViewDefinitionServiceTest extends TestCase
         self::assertSame(2, $updated->revision);
         self::assertSame('Posts overview revised', $updated->payload['name']);
         self::assertSame(DefinitionStatus::Published, $updated->status);
+    }
+
+    public function testTrashRestoreAndPermanentDeleteRequireCurrentRevisionAndTrashState(): void
+    {
+        $repository = $this->repository();
+        $service = new AdminColumnsViewDefinitionService($repository, new AdminColumnsViewDefinitionNormalizer());
+        $created = $service->save($this->payload(), DefinitionStatus::Published);
+
+        $trashed = $service->trash($created->id, 1);
+        self::assertSame(2, $trashed->revision);
+        self::assertSame(DefinitionStatus::Disabled, $trashed->status);
+        self::assertTrue($trashed->payload['trashed']);
+
+        try {
+            $service->permanentlyDelete($created->id, 1);
+            self::fail('Expected a stale revision to reject permanent deletion.');
+        } catch (RuntimeException $error) {
+            self::assertStringContainsString('write conflict', $error->getMessage());
+        }
+
+        $restored = $service->restore($created->id, 2);
+        self::assertSame(3, $restored->revision);
+        self::assertSame(DefinitionStatus::Draft, $restored->status);
+        self::assertArrayNotHasKey('trashed', $restored->payload);
+
+        try {
+            $service->permanentlyDelete($created->id, 3);
+            self::fail('Expected a non-trashed View to reject permanent deletion.');
+        } catch (InvalidArgumentException $error) {
+            self::assertStringContainsString('Trash', $error->getMessage());
+        }
+
+        $trashedAgain = $service->trash($created->id, 3);
+        self::assertSame(4, $trashedAgain->revision);
+        self::assertSame($created->id, $service->permanentlyDelete($created->id, 4));
+
+        try {
+            $service->get($created->id);
+            self::fail('Expected the permanently deleted View to be unavailable.');
+        } catch (RuntimeException $error) {
+            self::assertStringContainsString('not available', $error->getMessage());
+        }
     }
 
     public function testRejectsStaleRevisionAndImmutableViewKeyMutation(): void
@@ -137,6 +180,9 @@ final class AdminColumnsViewDefinitionServiceTest extends TestCase
             'read-rows' => false,
             'save-view' => true,
             'status-view' => true,
+            'trash-view' => true,
+            'restore-view' => true,
+            'delete-view' => true,
         ] as $action => $mutates) {
             $descriptor = $abilities->descriptor('wpessential/admin-columns/' . $action);
             self::assertNotNull($descriptor);
@@ -161,6 +207,7 @@ final class AdminColumnsViewDefinitionServiceTest extends TestCase
         $routes = $services->get('platform.ajax.routes');
         self::assertInstanceOf(AjaxRouteRegistry::class, $routes);
         self::assertSame([
+            'admin-columns.delete.view',
             'admin-columns.export.csv',
             'admin-columns.get.view',
             'admin-columns.import.view',
@@ -169,8 +216,10 @@ final class AdminColumnsViewDefinitionServiceTest extends TestCase
             'admin-columns.personal.preference.reset',
             'admin-columns.personal.preference.save',
             'admin-columns.read.rows',
+            'admin-columns.restore.view',
             'admin-columns.save.view',
             'admin-columns.status.view',
+            'admin-columns.trash.view',
         ], $routes->types());
         self::assertFalse($routes->get('admin-columns.read.rows')?->allowGuests ?? true);
         self::assertTrue($routes->get('admin-columns.read.rows')?->requiresNonce ?? false);
@@ -330,7 +379,7 @@ final class AdminColumnsViewDefinitionServiceTest extends TestCase
 
     private function repository(): DefinitionRepositoryInterface
     {
-        return new class implements DefinitionRepositoryInterface {
+        return new class implements DefinitionDeletableRepositoryInterface {
             /** @var array<string,Definition> */
             private array $definitions = [];
 
@@ -355,6 +404,16 @@ final class AdminColumnsViewDefinitionServiceTest extends TestCase
             public function dependentsOf(string $id): array
             {
                 return [];
+            }
+
+            public function deleteIfCurrentRevision(string $id, int $expectedRevision): bool
+            {
+                $definition = $this->definitions[$id] ?? null;
+                if (!$definition instanceof Definition || $definition->revision !== $expectedRevision) {
+                    return false;
+                }
+                unset($this->definitions[$id]);
+                return true;
             }
         };
     }
