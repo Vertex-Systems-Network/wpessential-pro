@@ -1,5 +1,5 @@
 type Route = { type: string; nonce: string };
-type Summary = { id: string; revision: number; status: string; viewKey: string; name: string; trashed: boolean };
+type Summary = { id: string; revision: number; status: 'draft' | 'published' | 'disabled' | 'archived'; viewKey: string; name: string; trashed: boolean };
 type Definition = { id: string; revision: number; status: string; payload: Record<string, unknown> };
 type Bootstrap = {
 	ajaxUrl: string;
