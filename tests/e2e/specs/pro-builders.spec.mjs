@@ -17,6 +17,14 @@ async function verifyListingSettings(page, id, row, testInfo) {
   await trigger.click();
   await expect(drawer).toContainText('Status tabs');
   await expect(drawer.locator('[data-wpe-column-setting="actions"]')).toHaveCount(0);
+  const trash = page.locator('a[data-wpe-view="trash"]');
+  const statusFilter = drawer.locator('[data-wpe-filter-setting="field:status"]');
+  const pageSize = drawer.getByLabel('Items per page', { exact: true }).first();
+  await expect(trash).toBeVisible();
+  await drawer.locator('[data-wpe-tab-setting="trash"]').uncheck();
+  await expect(trash).toHaveCount(0);
+  await statusFilter.uncheck();
+  await pageSize.selectOption('50');
   await drawer.locator('[data-wpe-column-setting="revision"]').uncheck();
   await expect(revision).toBeHidden();
   await expect(table.locator('thead [data-wpe-column="revision"]')).toBeHidden();
@@ -26,7 +34,13 @@ async function verifyListingSettings(page, id, row, testInfo) {
   await expect(row.locator('[data-wpe-column="revision"]')).toHaveCount(1);
   await expect(revision).toBeHidden();
   await trigger.click();
+  await expect(trash).toHaveCount(0);
+  await expect(statusFilter).not.toBeChecked();
+  await expect(pageSize).toHaveValue('50');
   await drawer.getByRole('button', { name: 'Reset to Default' }).click();
+  await expect(trash).toBeVisible();
+  await expect(statusFilter).toBeChecked();
+  await expect(pageSize).toHaveValue('20');
   await expect(revision).toBeVisible();
   await drawer.getByRole('button', { name: 'Close' }).click();
   await expect(trigger).toBeFocused();

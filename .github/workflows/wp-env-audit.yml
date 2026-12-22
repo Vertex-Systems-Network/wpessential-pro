@@ -82,6 +82,20 @@ jobs:
           npm ci --ignore-scripts
           npm run build:admin
 
+      - name: Check out the same companion theme as Free
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Vertex-Systems-Network/hi-wpessential
+          ref: e30e215d7de52f9930af6e573267ca842556fec6
+          path: .paired-theme
+          persist-credentials: false
+
+      - name: Install the companion theme fixture
+        run: |
+          mkdir -p "${WPE_FREE_ROOT}/tests/e2e/theme-fixtures"
+          mv .paired-theme "${WPE_FREE_ROOT}/tests/e2e/theme-fixtures/hi-wpessential"
+          printf '%s\n' '{"themes":["../wpessential/tests/e2e/theme-fixtures/hi-wpessential"]}' > .wp-env.override.json
+
       - name: Start WordPress
         run: npx --yes @wordpress/env@12.1.0 start
 
@@ -102,6 +116,7 @@ jobs:
         env:
           WPE_E2E_BASE_URL: http://localhost:8888
           WPE_E2E_PRO: '1'
+          WPE_E2E_THEME_PAIR: '1'
           WPE_SCHEMA_PAIR: ${{ matrix.suite == 'schema' && '1' || '0' }}
           WPE_E2E_SPEC_DIRS: ${{ github.workspace }}/tests/e2e/specs
           WPE_E2E_WP_CLI: npx --yes @wordpress/env@12.1.0 run cli wp
