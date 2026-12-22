@@ -48,6 +48,7 @@ type Bootstrap = {
 // Free's list-table toolkit (ui.js on every WPEssential screen), so this list matches the CPT list.
 type LifecycleDef = { id: string; status: string; revision: number; payload: Record< string, unknown > };
 interface FreeUi {
+	confirmDiscard?: () => Promise<boolean>;
 	enhanceTable( table: HTMLTableElement, options: JsonObject ): void;
 	rowActions( definition: LifecycleDef ): HTMLElement;
 	markRow( row: HTMLElement, definition: LifecycleDef ): void;
@@ -947,6 +948,83 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	const table = document.getElementById( 'wpessential-fields-table' );
 	if ( UI && table instanceof HTMLTableElement ) {
 		UI.enhanceTable( table, {
+			listingSchema: {
+				schemaVersion: 1,
+				id: 'field-groups',
+				type: 'listing',
+				itemsLabel: 'Field Groups',
+				perPage: 20,
+				columns: [
+					{
+						key: 'title',
+						label: 'Title',
+						visible: true,
+						required: true,
+						sort: 'text'
+					},
+					{
+						key: 'key',
+						label: 'Key',
+						visible: true,
+						sort: 'text'
+					},
+					{
+						key: 'attached_to',
+						label: 'Attached to',
+						visible: true
+					},
+					{
+						key: 'fields',
+						label: 'Fields',
+						visible: true,
+						sort: 'number'
+					},
+					{
+						key: 'saved_values',
+						label: 'Saved values',
+						visible: true,
+						sort: 'number'
+					},
+					{
+						key: 'dependencies',
+						label: 'Dependencies',
+						visible: true,
+						sort: 'number'
+					},
+					{
+						key: 'status',
+						label: 'Status',
+						visible: true,
+						sort: 'text'
+					},
+					{
+						key: 'revision',
+						label: 'Revision',
+						visible: true,
+						sort: 'number'
+					},
+					{
+						key: 'actions',
+						label: 'Actions',
+						visible: true,
+						required: true
+					}
+				],
+				filters: [
+					{
+						key: 'attached_to',
+						type: 'select',
+						label: 'Attached to',
+						visible: true
+					},
+					{
+						key: 'status',
+						type: 'select',
+						label: 'Status',
+						visible: true
+					}
+				]
+			},
 			rowSelector: '[data-wpessential-fields-definition]',
 			itemsLabel: 'Field Groups',
 			views: UI.LIFECYCLE_VIEWS,
@@ -1078,7 +1156,12 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			await validate();
 		} );
 	} );
-	button( 'wpessential-fields-cancel' )?.addEventListener( 'click', () => {
+	let loadedDraft = '';
+	button( 'wpessential-fields-cancel' )?.addEventListener( 'click', async () => {
+		if ( busy ) return;
+		if ( loadedDraft && JSON.stringify( request() ) !== loadedDraft ) {
+			if ( ! ( UI?.confirmDiscard ? await UI.confirmDiscard() : window.confirm( 'Discard unsaved changes?' ) ) ) return;
+		}
 		if ( bootstrap.view === 'edit' && bootstrap.listUrl ) {
 			window.location.href = bootstrap.listUrl;
 			return;
@@ -1109,6 +1192,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			edit( opened );
 		}
 	}
+	if ( bootstrap.view === 'edit' ) loadedDraft = JSON.stringify( request() );
 	root.dataset.wpessentialEnhanced = 'ready';
 	window.dispatchEvent(
 		new CustomEvent( 'wpessential:admin-ready', {
