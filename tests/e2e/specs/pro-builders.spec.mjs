@@ -4,6 +4,35 @@ import { BASE, changed, expect, fillAll, notBuilt, openAdmin, snapshot, test, wp
 const RUN = Date.now().toString(36).slice(-4);
 const body = (page) => page.locator('#wpbody-content');
 
+async function verifyListingSettings(page, id, row, testInfo) {
+  const table = page.locator('#' + id);
+  const trigger = page.locator('#' + id + '-settings');
+  await expect(row).toBeVisible();
+  if (!await trigger.count() && process.env.WPE_SCHEMA_PAIR !== '1') return;
+  await expect(trigger).toBeVisible();
+  const drawer = page.locator('#' + id + '-settings-panel');
+  const revision = row.locator('[data-wpe-column="revision"]');
+  await expect(revision).toBeVisible();
+  await testInfo.attach(id + '-before', { body: await table.screenshot(), contentType: 'image/png' });
+  await trigger.click();
+  await expect(drawer).toContainText('Status tabs');
+  await expect(drawer.locator('[data-wpe-column-setting="actions"]')).toHaveCount(0);
+  await drawer.locator('[data-wpe-column-setting="revision"]').uncheck();
+  await expect(revision).toBeHidden();
+  await expect(table.locator('thead [data-wpe-column="revision"]')).toBeHidden();
+  await drawer.getByRole('button', { name: 'Close' }).click();
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect(row.locator('[data-wpe-column="revision"]')).toHaveCount(1);
+  await expect(revision).toBeHidden();
+  await trigger.click();
+  await drawer.getByRole('button', { name: 'Reset to Default' }).click();
+  await expect(revision).toBeVisible();
+  await drawer.getByRole('button', { name: 'Close' }).click();
+  await expect(trigger).toBeFocused();
+  await testInfo.attach(id + '-reset', { body: await table.screenshot(), contentType: 'image/png' });
+}
+
 async function clickFieldRowAction(page, key, label) {
   const row = page.locator('tr').filter({ hasText: key });
   await row.locator('td').nth(1).hover();
@@ -67,6 +96,7 @@ test('Custom Fields: published group shows on the post editor and stores values'
     await page.getByRole('button', { name: 'Save field group' }).click();
     await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
     await openAdmin(page, 'wpessential-fields');
+    await verifyListingSettings(page, 'wpessential-fields-table', page.locator('#wpessential-fields-table tbody tr').filter({ hasText: key }), test.info());
     await clickFieldRowAction(page, key, 'Publish');
     await expect(page.locator('tr').filter({ hasText: key })).toContainText('Active');
   });
@@ -152,6 +182,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await openAdmin(page, 'wpessential-admin-columns');
     const row = page.locator('#wpessential-columns-saved-views tbody tr').filter({ hasText: name });
     await expect(row).toHaveCount(1); // The server-backed list loads after the page.
+    await verifyListingSettings(page, 'wpessential-columns-saved-views', row, test.info());
     await row.hover(); // Shared CPT row actions become interactive on hover/focus.
     await row.locator('[data-wpe-open-view]').click();
     await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();

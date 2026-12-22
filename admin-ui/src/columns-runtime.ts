@@ -1453,6 +1453,54 @@ function wireBrowse(
 			} );
 			const ui = ( window as unknown as { wpessentialUi?: SharedListTableUi } ).wpessentialUi;
 			ui?.enhanceTable( table, {
+				listingSchema: {
+					schemaVersion: 1,
+					id: 'column-sets',
+					type: 'listing',
+					itemsLabel: 'Column Sets',
+					perPage: 20,
+					columns: [
+						{
+							key: 'name',
+							label: 'Name',
+							visible: true,
+							required: true,
+							sort: 'text'
+						},
+						{
+							key: 'view_key',
+							label: 'View Key',
+							visible: true,
+							sort: 'text'
+						},
+						{
+							key: 'status',
+							label: 'Status',
+							visible: true,
+							sort: 'text'
+						},
+						{
+							key: 'revision',
+							label: 'Revision',
+							visible: true,
+							sort: 'number'
+						},
+						{
+							key: 'actions',
+							label: 'Actions',
+							visible: true,
+							required: true
+						}
+					],
+					filters: [
+						{
+							key: 'status',
+							type: 'select',
+							label: 'Status',
+							visible: true
+						}
+					]
+				},
 				rowSelector: 'tbody > tr[data-wpe-view-id]',
 				itemsLabel: 'Column Sets',
 				perPage: 20,

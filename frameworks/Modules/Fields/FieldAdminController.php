@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace WPEssential\Modules\Fields;
 
+use WPEssential\Platform\Admin\Core\BuilderPermissions;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -96,7 +98,10 @@ final class FieldAdminController {
 	}
 
 	public function render(): void {
-		if ( ! function_exists( 'current_user_can' ) || ! current_user_can( self::CAPABILITY ) ) {
+		$allowed = is_callable( [ BuilderPermissions::class, 'canManage' ] )
+			? BuilderPermissions::canManage()
+			: function_exists( 'current_user_can' ) && current_user_can( self::CAPABILITY );
+		if ( ! $allowed ) {
 			if ( function_exists( 'wp_die' ) ) {
 				wp_die(
 					esc_html__( 'You are not allowed to manage WPEssential Custom Fields.', 'wpessential' ),

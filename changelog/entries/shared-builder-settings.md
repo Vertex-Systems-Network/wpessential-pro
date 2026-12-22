@@ -1,0 +1,4 @@
+# Shared table preferences
+
+- Configure columns, status tabs, filters and loading for Column Sets and Field Groups on compatible Free installations. Keep titles and actions available after reset.
+- Use the Free management permission check when available. Older Free versions retain the existing capability and listing controls.
