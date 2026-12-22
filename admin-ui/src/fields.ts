@@ -48,6 +48,7 @@ type Bootstrap = {
 // Free's list-table toolkit (ui.js on every WPEssential screen), so this list matches the CPT list.
 type LifecycleDef = { id: string; status: string; revision: number; payload: Record< string, unknown > };
 interface FreeUi {
+	confirmDiscard?: () => Promise<boolean>;
 	enhanceTable( table: HTMLTableElement, options: JsonObject ): void;
 	rowActions( definition: LifecycleDef ): HTMLElement;
 	markRow( row: HTMLElement, definition: LifecycleDef ): void;
@@ -1155,7 +1156,12 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			await validate();
 		} );
 	} );
-	button( 'wpessential-fields-cancel' )?.addEventListener( 'click', () => {
+	let loadedDraft = '';
+	button( 'wpessential-fields-cancel' )?.addEventListener( 'click', async () => {
+		if ( busy ) return;
+		if ( loadedDraft && JSON.stringify( request() ) !== loadedDraft ) {
+			if ( ! ( UI?.confirmDiscard ? await UI.confirmDiscard() : window.confirm( 'Discard unsaved changes?' ) ) ) return;
+		}
 		if ( bootstrap.view === 'edit' && bootstrap.listUrl ) {
 			window.location.href = bootstrap.listUrl;
 			return;
@@ -1186,6 +1192,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			edit( opened );
 		}
 	}
+	if ( bootstrap.view === 'edit' ) loadedDraft = JSON.stringify( request() );
 	root.dataset.wpessentialEnhanced = 'ready';
 	window.dispatchEvent(
 		new CustomEvent( 'wpessential:admin-ready', {

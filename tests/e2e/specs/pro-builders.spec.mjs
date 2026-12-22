@@ -70,6 +70,13 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       await page.waitForURL(/view=edit/);
       await expect(root).toHaveAttribute('data-wpessential-enhanced', 'ready');
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
+      if (process.env.WPE_SCHEMA_PAIR === '1' && type === types[0]) {
+        const title = page.locator('#wpessential-fields-group-title');
+        await title.fill('Local field title');
+        await page.locator('#wpessential-fields-cancel').click();
+        await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Keep editing' }).click();
+        await expect(title).toHaveValue('Local field title');
+      }
     });
   }
 });
@@ -191,6 +198,19 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     const reopened = await snapshot(root.locator('form').first());
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
+    if (process.env.WPE_SCHEMA_PAIR === '1') {
+      const title = page.locator('#wpessential-columns-view-name');
+      await title.fill('Local changes');
+      await row.hover();
+      await row.locator('[data-wpe-open-view]').click();
+      const dialog = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+      await dialog.getByRole('button', { name: 'Keep editing' }).click();
+      await expect(title).toHaveValue('Local changes');
+      await row.hover();
+      await row.locator('[data-wpe-open-view]').click();
+      await dialog.getByRole('button', { name: 'Discard changes' }).click();
+      await expect(title).toHaveValue(name);
+    }
   });
   await audit('admin-columns', 'columns appear on the Posts list', async () => {
     await page.goto(`${BASE}/wp-admin/edit.php`);

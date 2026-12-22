@@ -138,6 +138,9 @@ type ColumnIdentity = {
 	layout?: JsonObject;
 };
 type EditorSession = {
+	editVersion: number;
+	savedVersion: number;
+	replacing: boolean;
 	definitionId: string | null;
 	revision: number | null;
 	viewKey: string | null;
@@ -1031,6 +1034,7 @@ function hydrateDefinition(
 	session.status = definition.status;
 	session.viewEnabled = definition.loadedPayload.enabled;
 	session.authoredDirty = false;
+	session.savedVersion = session.editVersion;
 	session.assignment = definition.loadedPayload.assignment;
 	session.layout = definition.loadedPayload.layout;
 	session.visibility = definition.loadedPayload.visibility;
@@ -1176,7 +1180,7 @@ function wireSave(
 		'Saves only this revisioned Column Set definition through the shared WPEssential Ability/AJAX layer. Row data is never mutated here.';
 
 	save.addEventListener( 'click', async () => {
-		if ( inFlight ) {
+		if ( inFlight || session.replacing ) {
 			return;
 		}
 		// Errors thrown while building the payload are the editor's own checks, so show their message.
@@ -1193,7 +1197,9 @@ function wireSave(
 			}
 
 			building = false;
+			const submittedVersion = session.editVersion;
 			inFlight = true;
+			session.replacing = true;
 			save.disabled = true;
 			save.textContent = 'Saving…';
 			status.textContent = 'Saving revisioned Column Set definition…';
@@ -1225,7 +1231,8 @@ function wireSave(
 			}
 			session.definitionId = definition.id;
 			session.revision = definition.revision;
-			session.authoredDirty = false;
+			session.savedVersion = submittedVersion;
+			session.authoredDirty = session.editVersion !== submittedVersion;
 			root.dispatchEvent(
 				new CustomEvent( 'wpessential:columns-session-changed' )
 			);
@@ -1237,6 +1244,7 @@ function wireSave(
 					: 'Column Set could not be saved. Review the authored values, refresh server state if needed, and retry.';
 		} finally {
 			inFlight = false;
+			session.replacing = false;
 			save.disabled = false;
 			save.textContent = 'Save Column Set';
 		}
@@ -1285,11 +1293,17 @@ function wireBrowse(
 	let summaries = new Map< string, SavedSummary >();
 	let loading = false;
 	const open = async ( summary: SavedSummary ): Promise< void > => {
-		if ( loading ) {
+		if ( loading || session.replacing ) {
 			return;
 		}
 		try {
 			loading = true;
+			session.replacing = true;
+			const requestedVersion = session.editVersion;
+			if ( requestedVersion !== session.savedVersion ) {
+				const ui = ( window as unknown as { wpessentialUi?: { confirmDiscard?: () => Promise<boolean> } } ).wpessentialUi;
+				if ( ! ( ui?.confirmDiscard ? await ui.confirmDiscard() : window.confirm( 'Discard unsaved changes?' ) ) ) return;
+			}
 			status.textContent = 'Opening saved Column Set definition…';
 			const data = await postRoute(
 				browseBootstrap.ajaxUrl,
@@ -1311,6 +1325,10 @@ function wireBrowse(
 			) {
 				throw new Error( 'Saved View response is malformed or stale.' );
 			}
+			if ( session.editVersion !== requestedVersion ) {
+				status.textContent = 'Your draft changed while loading. Open the saved set again to replace it.';
+				return;
+			}
 			hydrateDefinition( root, bootstrap, session, definition );
 			status.textContent = `Opened ${ definition.loadedPayload.name } at revision ${ definition.revision }. The next Save is an optimistic update of this definition.`;
 			const refreshed: SavedSummary = {
@@ -1331,6 +1349,7 @@ function wireBrowse(
 				'Saved Column Set could not be opened. The current authored draft was not replaced by an unvalidated response.';
 		} finally {
 			loading = false;
+			session.replacing = false;
 		}
 	};
 	table.addEventListener( 'click', async ( event ) => {
@@ -2577,6 +2596,9 @@ function boot(): void {
 		}
 		mountAdminColumnsScaffold( root, bootstrap );
 		const session: EditorSession = {
+			editVersion: 0,
+			savedVersion: 0,
+			replacing: false,
 			definitionId: null,
 			revision: null,
 			viewKey: null,
@@ -2591,6 +2613,7 @@ function boot(): void {
 		mountViewSettings( root, session );
 
 		const markAuthoredDirty = (): void => {
+			session.editVersion++;
 			if ( ! session.authoredDirty ) {
 				session.authoredDirty = true;
 				root.dispatchEvent(

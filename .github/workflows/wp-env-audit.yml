@@ -42,7 +42,7 @@ jobs:
           - suite: default
             free_ref: ${{ inputs.free_ref || vars.WPE_FREE_REF || 'main' }}
           - suite: schema
-            free_ref: '1bf5b65197ee58a5a460aaa53ce7901d626f5c9c'
+            free_ref: '358787bafc34fac27ab45c6fe01f5f92f5ba0f7a'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
