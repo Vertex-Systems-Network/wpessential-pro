@@ -4,3 +4,4 @@
 - Scope paged history to existing authorized definition reads. Record the acting context on supported saves. Validate templates before draft creation, retaining the original editor and record.
 - Exercise the paired panels alongside three older Free configurations in the WordPress audit.
 - Register owner-scoped revision tracking when Free supports it, retain lifecycle attribution and add confirmed Trash and cancel controls. Pin the paired test to the ledger-enabled Free commit and verify draft creation.
+- Apply Core color tokens and responsive widths in Fields and Columns. Exercise both real editor pages in WordPress Playground, including mobile, keyboard dismissal, invalid imports and retained values.
