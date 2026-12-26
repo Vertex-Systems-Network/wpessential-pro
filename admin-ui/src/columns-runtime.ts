@@ -1181,8 +1181,12 @@ function wireSave(
 
 	save.disabled = false;
 	save.textContent = 'Save Column Set';
+	const intro = root.querySelector( '.wpessential-columns__intro' );
+	const note = root.querySelector( '.wpessential-columns__state-note' );
+	if ( intro ) intro.textContent = 'Choose which columns appear, how they are formatted and who can use this Column Set.';
+	if ( note ) note.textContent = 'Saving updates the Column Set definition. It leaves the underlying row data unchanged.';
 	saveHelp.textContent =
-		'Saves only this revisioned Column Set definition through the shared WPEssential Ability/AJAX layer. Row data is never mutated here.';
+		'Save a revision of this Column Set.';
 
 	const persist = async (): Promise<void> => {
 		if ( inFlight || session.replacing ) {
@@ -1281,7 +1285,8 @@ function wireSave(
 		type: DEFINITION_TYPE, owner_surface_id: OWNER_SURFACE_ID, status: session.status,
 		id: idValue, revision: version, payload: values,
 	}, bootstrap );
-	mountWorkspace( api, form, 'columns', 'Column Set', [ save, saveHelp ], {
+	mountWorkspace( api, form, 'columns', 'Column Set', api.mountEditor ? [ save ] : [ save, saveHelp ], {
+		settings: [ saveHelp ],
 		current: () => session.definitionId && session.revision ? { id: session.definitionId, revision: session.revision } : null,
 		read: payload,
 		snapshot: () => String( session.editVersion ),

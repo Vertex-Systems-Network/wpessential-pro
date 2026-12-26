@@ -6,3 +6,4 @@
 - Register owner-scoped revision tracking when Free supports it, retain lifecycle attribution and add confirmed Trash and cancel controls. Pin the paired test to the ledger-enabled Free commit and verify draft creation.
 - Apply Core color tokens and responsive widths in Fields and Columns. Exercise both real editor pages in WordPress Playground, including mobile, keyboard dismissal, invalid imports and retained values.
 - Sign each isolated Playground browser context in to its temporary WordPress installation before checking either editor. Avoid depending on implicit CLI login cookies.
+- Correct outdated save guidance when Column Set persistence is available, separate help text from action buttons, expose Cancel on new Field Groups and verify these controls on Playground.

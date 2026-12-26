@@ -1306,6 +1306,11 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 		}
 	}
 	if ( form instanceof HTMLFormElement ) {
+		const cancel = button( 'wpessential-fields-cancel' );
+		if ( api?.mountEditor && cancel && bootstrap.view === 'edit' && bootstrap.listUrl ) {
+			cancel.hidden = false;
+			if ( !current() ) cancel.textContent = 'Cancel';
+		}
 		form.dispatchEvent( new Event( 'wpe:builder-loaded' ) );
 		draft?.capture();
 		loadedDraft = snapshot();

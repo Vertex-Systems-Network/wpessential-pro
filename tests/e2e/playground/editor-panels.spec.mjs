@@ -45,6 +45,8 @@ for (const [module, slug, title] of [
     expect(response.status()).toBe(200);
     const form = page.locator('form[data-wpe-builder-workspace]');
     await expect(form.locator('.wpe-ui-editor-body')).toBeVisible();
+    await expect(form.getByRole('button', {name: /^Cancel/})).toBeVisible();
+    await expect(page.locator('#wpbody-content')).not.toContainText('Save, Query execution and source-owner mutation remain intentionally unavailable');
     const editor = form.locator(title);
     await editor.fill('Playground editor');
     if (module === 'fields') {
@@ -59,6 +61,7 @@ for (const [module, slug, title] of [
       await expect(form.locator('[data-wpe-builder-card="publishing"]')).toBeVisible();
       const workspace = form.locator('.wpe-ui-builder-workspace');
       await expect.poll(() => workspace.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(2);
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({path: 'test-results/panels/' + module + '-' + colorScheme + '.png', fullPage:true});
       const upload = form.getByRole('button', {name:'Import JSON'});
       await upload.press('Enter');
