@@ -1,4 +1,5 @@
 import './custom-tables.scss';
+import { mountNativeList } from './core-builder';
 
 type JsonObject = Record< string, unknown >;
 type Route = { type: string; nonce: string };
@@ -418,6 +419,7 @@ function bootScreen( app: HTMLElement, bootstrap: Bootstrap ): void {
 	}
 	table.append( head, body );
 	app.append( table, panel );
+	mountNativeList( table, 'custom-tables', 'tables', [ 'table', 'key', 'revision', 'actions' ] );
 }
 
 function boot(): void {

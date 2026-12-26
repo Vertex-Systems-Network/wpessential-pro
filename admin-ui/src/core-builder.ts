@@ -58,6 +58,11 @@ export function mountWorkspace( api: CoreBuilder, form: HTMLFormElement, prefix:
 		api.mountEditor( form, { prefix, title, controls, ...options } );
 		return;
 	}
+	mountNativeWorkspace( api, form, prefix, title, controls );
+}
+
+// Native POST and local-only editors keep their own submission contract.
+export function mountNativeWorkspace( api: CoreBuilder, form: HTMLFormElement, prefix: string, title: string, controls: Array<HTMLElement | null> ): void {
 	// Compatibility for the original builderV1 shipped before mountEditor.
 	if ( form.hasAttribute( 'data-wpe-builder-workspace' ) ) return;
 	const actions = document.createElement( 'div' );
@@ -80,4 +85,17 @@ export function mountWorkspace( api: CoreBuilder, form: HTMLFormElement, prefix:
 	grid.append( body );
 	form.append( levels, heading, grid, actions );
 	api.bindBuilderWorkspace( form, { prefix, basics: title } );
+}
+
+export function mountNativeList( table: HTMLTableElement, id: string, itemsLabel: string, keys: string[] ): void {
+	const api = coreBuilder();
+	const headers = Array.from( table.tHead?.rows[0]?.cells ?? [] );
+	if ( ! api || headers.length !== keys.length || table.tBodies[0]?.rows[0]?.cells.length !== keys.length ) return;
+	const columns = keys.map( ( key, index ) => ( {
+		key, label: headers[index]?.textContent?.trim() || 'Actions', visible: true, required: true,
+		...( key === 'actions' ? {} : { sort: key === 'revision' ? 'number' : 'text' } ),
+	} ) );
+	const schema = { schemaVersion: 1, id, type: 'listing', itemsLabel, perPage: 20, columns };
+	for ( const row of Array.from( table.tBodies[0]?.rows ?? [] ) ) row.dataset.wpeNativeRow = '';
+	api.bindListing( table, { schema, options: { listingSchema: schema, rowSelector: 'tr[data-wpe-native-row]' } } );
 }

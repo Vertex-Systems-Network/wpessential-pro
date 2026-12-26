@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use RuntimeException;
 use Throwable;
 use WPEssential\Platform\Abilities\AbilityRegistry;
+use WPEssential\Platform\Admin\AdminAssetManifest;
 use WPEssential\Platform\Admin\PlatformAdminController;
 use WPEssential\Platform\Auth\ExecutionChannel;
 use WPEssential\Platform\Auth\ExecutionContext;
@@ -47,7 +48,7 @@ final class RelationAdminController {
 			return;
 		}
 
-		add_submenu_page(
+		$hook = add_submenu_page(
 			PlatformAdminController::PAGE_SLUG,
 			__( 'Relations', 'wpessential' ),
 			__( 'Relations', 'wpessential' ),
@@ -55,6 +56,22 @@ final class RelationAdminController {
 			self::PAGE_SLUG,
 			[ $this, 'render' ],
 		);
+		if ( is_string( $hook ) && defined( 'WPE_PRO_FILE' ) ) {
+			add_action( 'admin_enqueue_scripts', static function ( string $screen ) use ( $hook ): void {
+				if ( $screen !== $hook ) {
+					return;
+				}
+				$assets = new AdminAssetManifest( dirname( (string) WPE_PRO_FILE ), plugins_url( '', (string) WPE_PRO_FILE ) );
+				$entry  = $assets->entry( 'relations' );
+				if ( $entry === null ) {
+					return;
+				}
+				foreach ( $entry['styles'] as $index => $style ) {
+					wp_enqueue_style( 'wpessential-relations-' . $index, $style, [], $entry['version'] );
+				}
+				wp_enqueue_script( 'wpessential-relations', $entry['script'], $entry['dependencies'], $entry['version'], true );
+			} );
+		}
 	}
 
 	public function render(): void {
@@ -212,8 +229,8 @@ final class RelationAdminController {
 		if ( function_exists( 'wp_nonce_field' ) ) {
 			wp_nonce_field( self::SAVE_ACTION );
 		}
-		echo '<input type="hidden" name="id" value="' . esc_attr( (string) ( $definition['id'] ?? '' ) ) . '">';
-		echo '<input type="hidden" name="expected_revision" value="' . esc_attr( (string) ( $definition['revision'] ?? '' ) ) . '">';
+		echo '<input type="hidden" id="wpessential-relations-id" name="id" value="' . esc_attr( (string) ( $definition['id'] ?? '' ) ) . '">';
+		echo '<input type="hidden" id="wpessential-relations-revision" name="expected_revision" value="' . esc_attr( (string) ( $definition['revision'] ?? '' ) ) . '">';
 
 		echo '<table class="form-table" role="presentation"><tbody>';
 		$this->textRow( 'relation_key', __( 'Relation key', 'wpessential' ), (string) ( $payload['relation_key'] ?? '' ), true, $editing );

@@ -22,6 +22,7 @@ const assetRoot = path.join(root, 'assets', 'admin');
 const entries = {
   fields: path.join(sourceRoot, 'fields.ts'),
   query: path.join(sourceRoot, 'query.ts'),
+  relations: path.join(sourceRoot, 'relations.ts'),
   'columns-runtime': path.join(sourceRoot, 'columns-runtime.ts'),
   'custom-tables': path.join(sourceRoot, 'custom-tables.ts'),
 };
@@ -34,6 +35,7 @@ const entryDependencies = {
 const styles = {
   fields: path.join(sourceRoot, 'fields.scss'),
   query: path.join(sourceRoot, 'query.scss'),
+  relations: path.join(sourceRoot, 'relations.scss'),
   'columns-runtime': path.join(sourceRoot, 'columns.scss'),
   'custom-tables': path.join(sourceRoot, 'custom-tables.scss'),
 };

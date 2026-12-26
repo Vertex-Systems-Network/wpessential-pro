@@ -142,7 +142,7 @@ final class CustomTablesAdminController {
 			$json = '{}';
 		}
 
-		echo '<div class="wrap wpessential-custom-tables-wrap">';
+		echo '<div class="wrap wpessential-custom-tables-wrap wpe-ui">';
 		echo '<section id="wpessential-custom-tables-root" aria-labelledby="wpessential-custom-tables-title">';
 		echo '<h1 id="wpessential-custom-tables-title">' . esc_html__( 'Custom Tables', 'wpessential' ) . '</h1>';
 		echo '<p class="description">' . esc_html__( 'Review and apply additive schema migrations. Every step is recorded in the audit log, and execution requires a verified database backup bound to the reviewed plan.', 'wpessential' ) . '</p>';

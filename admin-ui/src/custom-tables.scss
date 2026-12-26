@@ -22,7 +22,7 @@
 }
 
 .wpessential-custom-tables-sql {
-	background: #f6f7f7;
+	background: var(--wpe-surface-2, #f6f7f7);
 	border: 1px solid #dcdcde;
 	max-height: 320px;
 	overflow: auto;
@@ -36,4 +36,11 @@
 	flex-wrap: wrap;
 	gap: 8px;
 	margin-top: 16px;
+}
+
+@media (max-width: 782px) {
+	.wpessential-custom-tables-preview dl {
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
+	}
 }
