@@ -931,7 +931,8 @@ function hydrateDefinition(
 	root: HTMLElement,
 	bootstrap: NonNullable< ReturnType< typeof parseAdminColumnsBootstrap > >,
 	session: EditorSession,
-	definition: LoadedDefinition
+	definition: LoadedDefinition,
+	asDraft = false
 ): void {
 	const name = document.getElementById( 'wpessential-columns-view-name' );
 	const target = document.getElementById( 'wpessential-columns-target' );
@@ -1034,8 +1035,9 @@ function hydrateDefinition(
 	session.viewKey = definition.loadedPayload.viewKey;
 	session.status = definition.status;
 	session.viewEnabled = definition.loadedPayload.enabled;
-	session.authoredDirty = false;
-	session.savedVersion = session.editVersion;
+	session.authoredDirty = asDraft;
+	if ( asDraft ) session.editVersion++;
+	else session.savedVersion = session.editVersion;
 	session.assignment = definition.loadedPayload.assignment;
 	session.layout = definition.loadedPayload.layout;
 	session.visibility = definition.loadedPayload.visibility;
@@ -1050,6 +1052,8 @@ function wireSave(
 	root: HTMLElement,
 	bootstrap: NonNullable< ReturnType< typeof parseAdminColumnsBootstrap > >,
 	saveBootstrap: SaveBootstrap,
+	browse: BrowseBootstrap | null,
+	lifecycle: LifecycleBootstrap | null,
 	session: EditorSession
 ): void {
 	const save = root.querySelector( '.button-primary' );
@@ -1177,8 +1181,12 @@ function wireSave(
 
 	save.disabled = false;
 	save.textContent = 'Save Column Set';
+	const intro = root.querySelector( '.wpessential-columns__intro' );
+	const note = root.querySelector( '.wpessential-columns__state-note' );
+	if ( intro ) intro.textContent = 'Choose which columns appear, how they are formatted and who can use this Column Set.';
+	if ( note ) note.textContent = 'Saving updates the Column Set definition. It leaves the underlying row data unchanged.';
 	saveHelp.textContent =
-		'Saves only this revisioned Column Set definition through the shared WPEssential Ability/AJAX layer. Row data is never mutated here.';
+		'Save a revision of this Column Set.';
 
 	const persist = async (): Promise<void> => {
 		if ( inFlight || session.replacing ) {
@@ -1273,7 +1281,77 @@ function wireSave(
 		if ( session.editVersion === session.savedVersion ) draft.capture();
 	};
 	save.type = 'submit';
-	mountWorkspace( api, form, 'columns', 'Column Set', [ save, saveHelp ] );
+	const parse = ( values: JsonObject, idValue: string, version: number ) => parseLoadedDefinition( {
+		type: DEFINITION_TYPE, owner_surface_id: OWNER_SURFACE_ID, status: session.status,
+		id: idValue, revision: version, payload: values,
+	}, bootstrap );
+	mountWorkspace( api, form, 'columns', 'Column Set', api.mountEditor ? [ save ] : [ save, saveHelp ], {
+		settings: [ saveHelp ],
+		current: () => session.definitionId && session.revision ? { id: session.definitionId, revision: session.revision } : null,
+		read: payload,
+		snapshot: () => String( session.editVersion ),
+		history: async before => {
+			if ( !browse || !session.definitionId || session.replacing ) throw new Error( 'Reopen a saved Column Set.' );
+			return postRoute( browse.ajaxUrl, browse.ajaxAction, browse.routes.get, { id: session.definitionId, history_before: before } );
+		},
+		restore: values => {
+			if ( session.replacing || !session.definitionId || !session.revision || values.view_key !== session.viewKey || values.trashed ) throw new Error( 'Cannot replace this Column Set.' );
+			const restored = parse( values, session.definitionId, session.revision );
+			if ( !restored ) throw new Error( 'Unsupported Column Set revision.' );
+			hydrateDefinition( root, bootstrap, session, restored, true );
+		},
+		commands: [ {
+			label: 'Cancel editing',
+			available: () => true,
+			run: async () => {
+				if ( !session.replacing && await draft.allowDiscard() ) {
+					draft.close();
+					window.location.reload();
+				}
+			},
+		}, {
+			label: 'Move set to Trash',
+			available: () => !!lifecycle && !!session.definitionId && !session.authoredDirty,
+			confirm: 'Move this saved Column Set to the Trash?',
+			run: async () => {
+				if ( !lifecycle || session.replacing || session.authoredDirty || !session.definitionId || !session.revision ) return;
+				session.replacing = true;
+				form.inert = true;
+				try {
+					const result = await postRoute( lifecycle.ajaxUrl, lifecycle.ajaxAction, lifecycle.routes.trash, { id: session.definitionId, expected_revision: session.revision } );
+					const entry = isObject( result ) ? parseDefinitionHeader( result.definition ) : null;
+					if ( !entry || entry.id !== session.definitionId || entry.revision !== session.revision + 1 || !entry.payload.trashed ) throw new Error( 'Could not verify the change. Refresh the list.' );
+					draft.close();
+					window.location.reload();
+				} finally {
+					session.replacing = false;
+					form.inert = false;
+				}
+			},
+		}, {
+			label: 'Validate Column Set',
+			available: () => true,
+			run: async () => {
+				if ( !parse( payload(), session.definitionId ?? uuidV4(), session.revision ?? 1 ) ) throw new Error( 'Review the Column Set settings.' );
+				status.textContent = 'Column Set structure is valid. Server checks run when saving.';
+			},
+		} ],
+		transfer: {
+			copy: values => ( { ...values, view_key: newViewKey(), name: String( values.name ) + ' copy' } ),
+			preview: async values => {
+				if ( !browse || values.trashed !== undefined || !parse( values, uuidV4(), 1 ) ) throw new Error( 'Invalid or unsupported Column Set.' );
+				const listing = await postRoute( browse.ajaxUrl, browse.ajaxAction, browse.routes.list, {} );
+				if ( !isObject( listing ) || !Array.isArray( listing.definitions ) ) throw new Error( 'Cannot verify Column Set keys.' );
+				for ( const item of listing.definitions ) {
+					const summary = parseSummary( item );
+					if ( !summary || summary.viewKey === values.view_key ) throw new Error( 'Choose a unique Column Set key.' );
+				}
+				return values;
+			},
+			create: values => postRoute( saveBootstrap.ajaxUrl, saveBootstrap.ajaxAction, saveBootstrap.routes.save, { status: 'draft', payload: values } ),
+			created: () => { status.textContent = 'Draft created. Reload to see it in Saved Column Sets. The current editor was preserved.'; },
+		},
+	} );
 	root.addEventListener( 'wpessential:columns-session-changed', sync );
 	sync();
 	api.bindEditorWorkflow( form, {
@@ -1630,7 +1708,8 @@ function wireLifecycle(
 	lifecycleStatus.setAttribute( 'role', 'status' );
 	lifecycleStatus.setAttribute( 'aria-live', 'polite' );
 	section.append( title, description, label, select, apply, lifecycleStatus );
-	root.append( section );
+	const publishing = coreBuilder()?.mountEditor ? root.querySelector( '[data-wpe-builder-card="publishing"]' ) : null;
+	( publishing ?? root ).append( section );
 
 	let inFlight = false;
 	const sync = (): void => {
@@ -1649,7 +1728,7 @@ function wireLifecycle(
 	sync();
 
 	apply.addEventListener( 'click', async () => {
-		if ( inFlight ) {
+		if ( inFlight || session.replacing ) {
 			return;
 		}
 		if (
@@ -1679,6 +1758,7 @@ function wireLifecycle(
 
 		try {
 			inFlight = true;
+			session.replacing = true;
 			select.disabled = true;
 			apply.disabled = true;
 			lifecycleStatus.textContent = `Changing lifecycle from ${ previousStatus } to ${ requestedStatus }…`;
@@ -1718,6 +1798,7 @@ function wireLifecycle(
 				'Lifecycle status could not be changed. The current saved revision and local lifecycle state were preserved.';
 		} finally {
 			inFlight = false;
+			session.replacing = false;
 			select.disabled = false;
 			apply.disabled = false;
 		}
@@ -2694,7 +2775,7 @@ function boot(): void {
 
 		const saveBootstrap = parseSaveBootstrap( raw );
 		if ( saveBootstrap !== null ) {
-			wireSave( root, bootstrap, saveBootstrap, session );
+			wireSave( root, bootstrap, saveBootstrap, parseBrowseBootstrap( raw ), parseLifecycleBootstrap( raw ), session );
 		}
 		const browseBootstrap = parseBrowseBootstrap( raw );
 		if ( browseBootstrap !== null ) {

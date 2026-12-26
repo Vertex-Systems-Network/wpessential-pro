@@ -15,14 +15,14 @@
 	.wpessential-fields-panel {
 		margin: 1.25rem 0;
 		padding: 1rem 1.25rem;
-		border: 1px solid #c3c4c7;
-		background: #fff;
+		border: 1px solid var(--wpe-line, #c3c4c7);
+		background: var(--wpe-card, #fff);
 	}
 
 	.wpessential-fields-grid,
 	.wpessential-fields-row-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 0.75rem 1.25rem;
 	}
 
@@ -39,6 +39,7 @@
 	.wpessential-fields-list-heading,
 	.wpessential-fields-row-heading {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
@@ -52,8 +53,8 @@
 
 	.wpessential-fields-row {
 		padding: 0.9rem 1rem;
-		border: 1px solid #dcdcde;
-		background: #f6f7f7;
+		border: 1px solid var(--wpe-line, #dcdcde);
+		background: var(--wpe-surface-2, #f6f7f7);
 	}
 
 	.wpessential-fields-row-grid {
@@ -72,6 +73,7 @@
 
 	.wpessential-fields-row-actions {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.4rem;
 		margin-top: 0.75rem;
 	}
@@ -80,7 +82,7 @@
 		margin: 0.75rem 0 0;
 		padding: 0.6rem 0.75rem;
 		border-left: 4px solid #dba617;
-		background: #fff8e5;
+		background: var(--wpe-warning-tint, #fff8e5);
 	}
 
 	#wpessential-fields-notice[hidden],
@@ -106,7 +108,7 @@
 
 	.wpessential-fields-settings-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 		gap: 0.75rem 1.25rem;
 		margin-top: 0.75rem;
 	}
@@ -125,7 +127,7 @@
 	.wpessential-fields-location-group {
 		margin: 0.5rem 0;
 		padding: 0.5rem 0.75rem;
-		border-left: 3px solid #c3c4c7;
+		border-left: 3px solid var(--wpe-line, #c3c4c7);
 	}
 
 	.wpessential-fields-location-rule {
@@ -140,7 +142,7 @@
 // Select with search (search-select.ts).
 .wpe-ss {
 	position: relative;
-	min-width: 240px;
+	min-width: min(240px, 100%);
 	max-width: 100%;
 }
 
@@ -151,9 +153,9 @@
 	align-items: center;
 	min-height: 32px;
 	padding: 2px 6px;
-	border: 1px solid #8c8f94;
+	border: 1px solid var(--wpe-line, #8c8f94);
 	border-radius: 4px;
-	background: #fff;
+	background: var(--wpe-card, #fff);
 	cursor: text;
 
 	&:focus-within {
@@ -172,7 +174,7 @@
 	align-items: center;
 	padding: 1px 4px 1px 8px;
 	border-radius: 3px;
-	background: #f0f0f1;
+	background: var(--wpe-surface-2, #f0f0f1);
 	font-size: 12px;
 }
 
@@ -182,7 +184,7 @@
 	cursor: pointer;
 	font-size: 14px;
 	line-height: 1;
-	color: #50575e;
+	color: var(--wpe-text-2, #50575e);
 
 	&:hover,
 	&:focus {
@@ -209,9 +211,9 @@
 	margin: 2px 0 0;
 	padding: 4px 0;
 	overflow-y: auto;
-	border: 1px solid #8c8f94;
+	border: 1px solid var(--wpe-line, #8c8f94);
 	border-radius: 4px;
-	background: #fff;
+	background: var(--wpe-card, #fff);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
 	list-style: none;
 }
@@ -236,7 +238,7 @@
 }
 
 .wpe-ss__empty {
-	color: #646970;
+	color: var(--wpe-text-2, #646970);
 }
 
 .wpessential-fields-condition {
@@ -252,4 +254,13 @@
 		flex-wrap: wrap;
 		gap: 6px;
 	}
+}
+
+.wpessential-fields-wrap form[data-wpe-builder-workspace] {
+	:is(fieldset, .wpessential-fields-grid > *, .wpessential-fields-row, .wpessential-fields-setting) {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	:is(input, textarea, select) { max-width: 100%; }
 }

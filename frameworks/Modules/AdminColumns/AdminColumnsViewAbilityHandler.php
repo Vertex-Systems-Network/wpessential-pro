@@ -38,10 +38,10 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 		return match ( $this->action ) {
 			self::LIST => $this->list(),
 			self::GET => $this->get( $input ),
-			self::SAVE => $this->save( $input ),
-			self::STATUS  => $this->changeStatus( $input ),
-			self::TRASH   => $this->trash( $input ),
-			self::RESTORE => $this->restore( $input ),
+			self::SAVE => $this->save( $input, $context ),
+			self::STATUS  => $this->changeStatus( $input, $context ),
+			self::TRASH   => $this->trash( $input, $context ),
+			self::RESTORE => $this->restore( $input, $context ),
 			self::DELETE  => $this->delete( $input ),
 			default => throw new RuntimeException( 'Unsupported Admin Columns View ability action.' ),
 		};
@@ -54,15 +54,18 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 		];
 	}
 
-	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
+	/** @param array<string,mixed> $input @return array<string,mixed> */
 	private function get( array $input ): array {
+		if ( array_key_exists( 'history_before', $input ) ) {
+			return $this->views->history( $this->requiredUuid( $input, 'id' ), $input['history_before'] );
+		}
 		return [
 			'definition' => $this->serialize( $this->views->get( $this->requiredUuid( $input, 'id' ) ) ),
 		];
 	}
 
 	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
-	private function save( array $input ): array {
+	private function save( array $input, ExecutionContext $context ): array {
 		$payload = $input['payload'] ?? null;
 		if ( ! is_array( $payload ) || array_is_list( $payload ) ) {
 			throw new InvalidArgumentException( 'Admin Columns View payload must be an object/map.' );
@@ -75,13 +78,13 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 
 		$expectedRevision = $this->expectedRevision( $input, $id !== null );
 		$status           = $this->status( $input['status'] ?? DefinitionStatus::Draft->value );
-		$definition       = $this->views->save( $payload, $status, $id, $expectedRevision );
+		$definition       = $this->views->save( $payload, $status, $id, $expectedRevision, $context );
 
 		return [ 'definition' => $this->serialize( $definition ) ];
 	}
 
 	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
-	private function changeStatus( array $input ): array {
+	private function changeStatus( array $input, ExecutionContext $context ): array {
 		$id               = $this->requiredUuid( $input, 'id' );
 		$expectedRevision = $this->expectedRevision( $input, true );
 		if ( ! is_int( $expectedRevision ) ) {
@@ -89,24 +92,24 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 		}
 		$status = $this->status( $input['status'] ?? null );
 		return [
-			'definition' => $this->serialize( $this->views->changeStatus( $id, $status, $expectedRevision ) ),
+			'definition' => $this->serialize( $this->views->changeStatus( $id, $status, $expectedRevision, $context ) ),
 		];
 	}
 
 	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
-	private function trash( array $input ): array {
+	private function trash( array $input, ExecutionContext $context ): array {
 		return [
 			'definition' => $this->serialize(
-				$this->views->trash( $this->requiredUuid( $input, 'id' ), $this->requiredExpectedRevision( $input ) )
+				$this->views->trash( $this->requiredUuid( $input, 'id' ), $this->requiredExpectedRevision( $input ), $context )
 			),
 		];
 	}
 
 	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
-	private function restore( array $input ): array {
+	private function restore( array $input, ExecutionContext $context ): array {
 		return [
 			'definition' => $this->serialize(
-				$this->views->restore( $this->requiredUuid( $input, 'id' ), $this->requiredExpectedRevision( $input ) )
+				$this->views->restore( $this->requiredUuid( $input, 'id' ), $this->requiredExpectedRevision( $input ), $context )
 			),
 		];
 	}

@@ -24,6 +24,7 @@
 
 	&__form {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 16px;
 	}
 
@@ -31,8 +32,8 @@
 		min-width: 0;
 		margin: 0;
 		padding: 16px;
-		border: 1px solid #c3c4c7;
-		background: #fff;
+		border: 1px solid var(--wpe-line, #c3c4c7);
+		background: var(--wpe-card, #fff);
 
 		> legend {
 			padding: 0 6px;
@@ -42,7 +43,7 @@
 
 	&__field {
 		display: grid;
-		grid-template-columns: minmax(150px, 220px) minmax(220px, 1fr);
+		grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
 		align-items: center;
 		gap: 12px;
 		margin-bottom: 12px;
@@ -66,8 +67,8 @@
 
 	&__column {
 		padding: 14px;
-		border: 1px solid #dcdcde;
-		background: #f6f7f7;
+		border: 1px solid var(--wpe-line, #dcdcde);
+		background: var(--wpe-surface-2, #f6f7f7);
 	}
 
 	&__column-title {
@@ -111,7 +112,7 @@
 	.wpessential-columns {
 
 		&__field {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 6px;
 		}
 
@@ -124,4 +125,19 @@
 			min-height: 44px;
 		}
 	}
+}
+
+.wpessential-columns-wrap form[data-wpe-builder-workspace] {
+	:is(fieldset, .wpessential-columns__column, .wpessential-columns__field > *) {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.wpessential-columns__lifecycle {
+		display: grid;
+		gap: .5rem;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.wpessential-columns__lifecycle :is(select, button) { max-width: 100%; }
 }

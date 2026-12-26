@@ -45,6 +45,8 @@ jobs:
             free_ref: '358787bafc34fac27ab45c6fe01f5f92f5ba0f7a'
           - suite: builder
             free_ref: 'c097b5bff4b9c29115f8ad6b938a636491285390'
+          - suite: panels
+            free_ref: 'b6ffe50b90b6bce937b4a5c1147580d6480d07b6'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -119,7 +121,8 @@ jobs:
           WPE_E2E_BASE_URL: http://localhost:8888
           WPE_E2E_PRO: '1'
           WPE_E2E_THEME_PAIR: '1'
-          WPE_BUILDER_PAIR: ${{ matrix.suite == 'builder' && '1' || '0' }}
+          WPE_PANELS_PAIR: ${{ matrix.suite == 'panels' && '1' || '0' }}
+          WPE_BUILDER_PAIR: ${{ (matrix.suite == 'builder' || matrix.suite == 'panels') && '1' || '0' }}
           WPE_SCHEMA_PAIR: ${{ matrix.suite != 'default' && '1' || '0' }}
           WPE_E2E_SPEC_DIRS: ${{ github.workspace }}/tests/e2e/specs
           WPE_E2E_WP_CLI: npx --yes @wordpress/env@12.1.0 run cli wp
@@ -135,5 +138,59 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: wp-env-audit-${{ github.run_id }}-${{ matrix.suite }}
+          path: ${{ env.WPE_FREE_ROOT }}/tests/e2e/test-results/
+          retention-days: 14
+
+  playground:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Check out WPEssential Free
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Vertex-Systems-Network/wpessential
+          ref: 'b6ffe50b90b6bce937b4a5c1147580d6480d07b6'
+          path: .wpessential-free
+          token: ${{ secrets.WPE_FREE_REPO_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Place the Free checkout beside Pro
+        run: |
+          free_root="$(dirname "${GITHUB_WORKSPACE}")/wpessential"
+          rm -rf "${free_root}"
+          mv "${GITHUB_WORKSPACE}/.wpessential-free" "${free_root}"
+          echo "WPE_FREE_ROOT=${free_root}" >> "${GITHUB_ENV}"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Build Free and Pro
+        run: |
+          (cd "${WPE_FREE_ROOT}" && composer install --no-dev --no-interaction --prefer-dist && npm ci --ignore-scripts && npm run build:admin)
+          npm ci --ignore-scripts
+          npm run build:admin
+
+      - name: Check live editor panels in WordPress Playground
+        working-directory: ${{ env.WPE_FREE_ROOT }}/tests/e2e
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install chromium --with-deps
+          cp "${GITHUB_WORKSPACE}/tests/e2e/playground/editor-panels.spec.mjs" specs/
+          ./node_modules/.bin/playwright test specs/editor-panels.spec.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with:
+          name: playground-editor-panels-${{ github.run_id }}
           path: ${{ env.WPE_FREE_ROOT }}/tests/e2e/test-results/
           retention-days: 14

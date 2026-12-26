@@ -97,6 +97,7 @@ final readonly class AdminColumnsViewDefinitionService {
 		DefinitionStatus $status = DefinitionStatus::Draft,
 		?string $id = null,
 		?int $expectedRevision = null,
+		?\WPEssential\Platform\Auth\ExecutionContext $context = null,
 	): Definition {
 		if ( array_key_exists( 'trashed', $payload ) ) {
 			throw new InvalidArgumentException( 'The Admin Columns Trash marker is system managed.' );
@@ -136,11 +137,24 @@ final readonly class AdminColumnsViewDefinitionService {
 			dependencies: $existing?->dependencies ?? [],
 		);
 		$candidate = $this->withChecksum( $candidate );
-		$this->definitions->save( $candidate );
+		if ( $context !== null && $this->definitions instanceof \WPEssential\Contracts\DefinitionRevisionRepositoryInterface ) {
+			$this->definitions->saveWithContext( $candidate, $context );
+		} else {
+			$this->definitions->save( $candidate );
+		}
 		return $candidate;
 	}
 
-	public function changeStatus( string $id, DefinitionStatus $status, int $expectedRevision ): Definition {
+	/** @return array<string,mixed> */
+	public function history( string $id, mixed $before ): array {
+		$current = $this->owned( $id );
+		if ( ! class_exists( \WPEssential\Platform\Definitions\EditorRevisionPage::class ) ) {
+			throw new RuntimeException( 'Revision browsing requires a newer Free plugin.' );
+		}
+		return \WPEssential\Platform\Definitions\EditorRevisionPage::read( $this->definitions, $current, $before );
+	}
+
+	public function changeStatus( string $id, DefinitionStatus $status, int $expectedRevision, ?\WPEssential\Platform\Auth\ExecutionContext $context = null ): Definition {
 		$existing = $this->owned( $id );
 		$this->assertExpectedRevision( $existing, $expectedRevision );
 		if ( ( $existing->payload['trashed'] ?? false ) === true ) {
@@ -160,11 +174,15 @@ final readonly class AdminColumnsViewDefinitionService {
 			dependencies: $existing->dependencies,
 		);
 		$candidate = $this->withChecksum( $candidate );
-		$this->definitions->save( $candidate );
+		if ( $context !== null && $this->definitions instanceof \WPEssential\Contracts\DefinitionRevisionRepositoryInterface ) {
+			$this->definitions->saveWithContext( $candidate, $context );
+		} else {
+			$this->definitions->save( $candidate );
+		}
 		return $candidate;
 	}
 
-	public function trash( string $id, int $expectedRevision ): Definition {
+	public function trash( string $id, int $expectedRevision, ?\WPEssential\Platform\Auth\ExecutionContext $context = null ): Definition {
 		$existing = $this->owned( $id );
 		$this->assertExpectedRevision( $existing, $expectedRevision );
 		if ( ( $existing->payload['trashed'] ?? false ) === true ) {
@@ -173,10 +191,10 @@ final readonly class AdminColumnsViewDefinitionService {
 		$payload = $existing->payload;
 		$payload['trashed'] = true;
 		$status = $existing->status === DefinitionStatus::Published ? DefinitionStatus::Disabled : $existing->status;
-		return $this->persistLifecycle( $existing, $status, $payload );
+		return $this->persistLifecycle( $existing, $status, $payload, $context );
 	}
 
-	public function restore( string $id, int $expectedRevision ): Definition {
+	public function restore( string $id, int $expectedRevision, ?\WPEssential\Platform\Auth\ExecutionContext $context = null ): Definition {
 		$existing = $this->owned( $id );
 		$this->assertExpectedRevision( $existing, $expectedRevision );
 		if ( ( $existing->payload['trashed'] ?? false ) !== true ) {
@@ -184,7 +202,7 @@ final readonly class AdminColumnsViewDefinitionService {
 		}
 		$payload = $existing->payload;
 		unset( $payload['trashed'] );
-		return $this->persistLifecycle( $existing, DefinitionStatus::Draft, $payload );
+		return $this->persistLifecycle( $existing, DefinitionStatus::Draft, $payload, $context );
 	}
 
 	public function permanentlyDelete( string $id, int $expectedRevision ): string {
@@ -203,7 +221,7 @@ final readonly class AdminColumnsViewDefinitionService {
 	}
 
 	/** @param array<string,mixed> $payload */
-	private function persistLifecycle( Definition $existing, DefinitionStatus $status, array $payload ): Definition {
+	private function persistLifecycle( Definition $existing, DefinitionStatus $status, array $payload, ?\WPEssential\Platform\Auth\ExecutionContext $context = null ): Definition {
 		$candidate = new Definition(
 			id: $existing->id,
 			slug: $existing->slug,
@@ -216,7 +234,11 @@ final readonly class AdminColumnsViewDefinitionService {
 			dependencies: $existing->dependencies,
 		);
 		$candidate = $this->withChecksum( $candidate );
-		$this->definitions->save( $candidate );
+		if ( $context !== null && $this->definitions instanceof \WPEssential\Contracts\DefinitionRevisionRepositoryInterface ) {
+			$this->definitions->saveWithContext( $candidate, $context );
+		} else {
+			$this->definitions->save( $candidate );
+		}
 		return $candidate;
 	}
 

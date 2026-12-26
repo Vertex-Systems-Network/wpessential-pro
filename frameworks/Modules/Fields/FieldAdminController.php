@@ -124,6 +124,10 @@ final class FieldAdminController {
 			'ajaxUrl'     => function_exists( 'admin_url' ) ? admin_url( 'admin-ajax.php' ) : '',
 			'ajaxAction'  => $this->ajaxAction,
 			'routes'      => [
+				'get'      => [
+					'type'  => 'fields.get.group',
+					'nonce' => $this->ajax->createNonce( 'fields.get.group' ),
+				],
 				'list'     => [
 					'type'  => 'fields.list.groups',
 					'nonce' => $this->ajax->createNonce( 'fields.list.groups' ),
