@@ -1053,6 +1053,7 @@ function wireSave(
 	bootstrap: NonNullable< ReturnType< typeof parseAdminColumnsBootstrap > >,
 	saveBootstrap: SaveBootstrap,
 	browse: BrowseBootstrap | null,
+	lifecycle: LifecycleBootstrap | null,
 	session: EditorSession
 ): void {
 	const save = root.querySelector( '.button-primary' );
@@ -1295,8 +1296,36 @@ function wireSave(
 			hydrateDefinition( root, bootstrap, session, restored, true );
 		},
 		commands: [ {
+			label: 'Cancel editing',
+			available: () => true,
+			run: async () => {
+				if ( !session.replacing && await draft.allowDiscard() ) {
+					draft.close();
+					window.location.reload();
+				}
+			},
+		}, {
+			label: 'Move set to Trash',
+			available: () => !!lifecycle && !!session.definitionId && !session.authoredDirty,
+			confirm: 'Move this saved Column Set to the Trash?',
+			run: async () => {
+				if ( !lifecycle || session.replacing || session.authoredDirty || !session.definitionId || !session.revision ) return;
+				session.replacing = true;
+				form.inert = true;
+				try {
+					const result = await postRoute( lifecycle.ajaxUrl, lifecycle.ajaxAction, lifecycle.routes.trash, { id: session.definitionId, expected_revision: session.revision } );
+					const entry = isObject( result ) ? parseDefinitionHeader( result.definition ) : null;
+					if ( !entry || entry.id !== session.definitionId || entry.revision !== session.revision + 1 || !entry.payload.trashed ) throw new Error( 'Could not verify the change. Refresh the list.' );
+					draft.close();
+					window.location.reload();
+				} finally {
+					session.replacing = false;
+					form.inert = false;
+				}
+			},
+		}, {
 			label: 'Validate Column Set',
-			available: () => !session.replacing,
+			available: () => true,
 			run: async () => {
 				if ( !parse( payload(), session.definitionId ?? uuidV4(), session.revision ?? 1 ) ) throw new Error( 'Review the Column Set settings.' );
 				status.textContent = 'Column Set structure is valid. Server checks run when saving.';
@@ -1694,7 +1723,7 @@ function wireLifecycle(
 	sync();
 
 	apply.addEventListener( 'click', async () => {
-		if ( inFlight ) {
+		if ( inFlight || session.replacing ) {
 			return;
 		}
 		if (
@@ -1724,6 +1753,7 @@ function wireLifecycle(
 
 		try {
 			inFlight = true;
+			session.replacing = true;
 			select.disabled = true;
 			apply.disabled = true;
 			lifecycleStatus.textContent = `Changing lifecycle from ${ previousStatus } to ${ requestedStatus }…`;
@@ -1763,6 +1793,7 @@ function wireLifecycle(
 				'Lifecycle status could not be changed. The current saved revision and local lifecycle state were preserved.';
 		} finally {
 			inFlight = false;
+			session.replacing = false;
 			select.disabled = false;
 			apply.disabled = false;
 		}
@@ -2739,7 +2770,7 @@ function boot(): void {
 
 		const saveBootstrap = parseSaveBootstrap( raw );
 		if ( saveBootstrap !== null ) {
-			wireSave( root, bootstrap, saveBootstrap, parseBrowseBootstrap( raw ), session );
+			wireSave( root, bootstrap, saveBootstrap, parseBrowseBootstrap( raw ), parseLifecycleBootstrap( raw ), session );
 		}
 		const browseBootstrap = parseBrowseBootstrap( raw );
 		if ( browseBootstrap !== null ) {

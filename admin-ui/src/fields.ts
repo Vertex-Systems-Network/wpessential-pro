@@ -1182,6 +1182,28 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 				validateButton, button( 'wpessential-fields-cancel' ),
 			], {
 				settings: [ select( 'wpessential-fields-status' )?.closest( 'p' ) ?? null ],
+				commands: [ {
+					label: 'Move group to Trash',
+					confirm: 'Move the saved Field Group to the Trash? Published groups will be disabled.',
+					available: () => {
+						const entry = current();
+						return !!entry && !!bootstrap.routes.lifecycle && !!bootstrap.listUrl && !entry.payload.locked && !entry.payload.trashed;
+					},
+					run: async () => {
+						const entry = current();
+						if ( busy || !entry || !bootstrap.routes.lifecycle || !bootstrap.listUrl ) return;
+						if ( loadedDraft !== snapshot() ) throw new Error( 'Save or discard local changes before moving this group to the Trash.' );
+						form.inert = true;
+						try {
+							const result = await post( bootstrap, bootstrap.routes.lifecycle, { id: entry.id, expected_revision: entry.revision, action: 'trash' } );
+							if ( !isObject( result ) || !isDefinition( result.definition ) || result.definition.id !== entry.id || result.definition.revision !== entry.revision + 1 || !result.definition.payload.trashed ) throw new Error( 'Could not verify the change. Refresh the list.' );
+							draft?.close();
+							window.location.href = bootstrap.listUrl;
+						} finally {
+							form.inert = false;
+						}
+					},
+				} ],
 				current: () => {
 					const entry = current();
 					return entry ? { id: entry.id, revision: entry.revision } : null;
@@ -1217,7 +1239,8 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 							if ( Array.isArray( next.subfields ) ) next.subfields = clean( next.subfields, depth + 1 );
 							return next;
 						} );
-						const candidate = { ...values, fields: clean( values.fields, 0 ) };
+						const candidate: JsonObject = { ...values, fields: clean( values.fields, 0 ) };
+						delete candidate.locked;
 						const result = parseValidation( await post( bootstrap, bootstrap.routes.validate, { payload: candidate, status: 'draft' } ) );
 						if ( !result?.valid ) throw new Error( result?.issues[0]?.message ?? 'Invalid group definition.' );
 						return candidate;

@@ -46,7 +46,7 @@ jobs:
           - suite: builder
             free_ref: 'c097b5bff4b9c29115f8ad6b938a636491285390'
           - suite: panels
-            free_ref: 'baf9c7f7c1e5fda294bb76c0c7ac272abc6e5d0e'
+            free_ref: 'b6ffe50b90b6bce937b4a5c1147580d6480d07b6'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

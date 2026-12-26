@@ -58,6 +58,10 @@ final class FieldsModule implements ModuleInterface {
 			throw new LogicException( 'Custom Fields requires shared Definition, Ability, execution-context, and AJAX services.' );
 		}
 
+		if ( $definitions instanceof \WPEssential\Platform\Definitions\PersistentDefinitionRepository && method_exists( $definitions, 'registerEditorType' ) ) {
+			$definitions->registerEditorType( FieldGroupDefinitionNormalizer::OWNER_SURFACE_ID, FieldGroupDefinitionNormalizer::DEFINITION_TYPE );
+		}
+
 		$types              = new FieldTypeRegistry();
 		$presets            = new FieldPresetRegistry( $types );
 		$catalog            = new FieldCatalogService( $types, $presets );

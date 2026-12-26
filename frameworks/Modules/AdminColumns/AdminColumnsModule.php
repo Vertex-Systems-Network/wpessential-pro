@@ -119,6 +119,10 @@ final class AdminColumnsModule implements ModuleInterface {
 			}
 		}
 
+		if ( $definitions instanceof \WPEssential\Platform\Definitions\PersistentDefinitionRepository && method_exists( $definitions, 'registerEditorType' ) ) {
+			$definitions->registerEditorType( AdminColumnsViewDefinitionNormalizer::OWNER_SURFACE_ID, AdminColumnsViewDefinitionNormalizer::DEFINITION_TYPE );
+		}
+
 		$normalizer          = new AdminColumnsViewDefinitionNormalizer();
 		$views               = new AdminColumnsViewDefinitionService( $definitions, $normalizer );
 		$readAdapter         = new AdminColumnsReadAdapter( $views, $query, $fields );

@@ -74,8 +74,11 @@ async function verifyWorkspace(page, name, clean) {
     await expect(dialog.locator('textarea')).toHaveValue(/wpessential\.(fields|columns)/);
     await dialog.getByRole('button', {name: 'Preview import'}).click();
     await expect(dialog.getByRole('button', {name: 'Create draft'})).toBeEnabled();
-    await page.keyboard.press('Escape');
+    page.once('dialog', prompt => prompt.accept());
+    await dialog.getByRole('button', {name: 'Create draft'}).click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/^(New draft created|Draft created\. Reload)/)).toBeVisible();
+    await expect(workspace.locator('[data-wpe-builder-card="publishing"]')).toContainText('Lifecycle status');
   }
   if (clean) await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
