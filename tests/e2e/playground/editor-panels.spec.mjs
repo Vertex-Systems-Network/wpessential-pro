@@ -4,6 +4,7 @@ import { runCLI } from '@wp-playground/cli';
 import { signedInAccountStep } from './support/account-state.mjs';
 
 let site;
+const password = crypto.randomUUID();
 test.use({ reducedMotion: 'reduce' });
 test.beforeAll(async () => {
   site = await runCLI({
@@ -13,12 +14,17 @@ test.beforeAll(async () => {
       { hostPath: process.env.GITHUB_WORKSPACE, vfsPath: '/wordpress/wp-content/plugins/wpessential-pro' },
     ],
     blueprint: {
-      preferredVersions: { php: '8.2', wp: '7.1' }, login: true,
+      preferredVersions: { php: '8.2', wp: '7.1' }, login: false,
       steps: [
         { step: 'defineWpConfigConsts', consts: { WPE_PRO_LOCAL_ENTITLEMENT_STATE: 'trial_active' } },
         { step: 'activatePlugin', pluginPath: '/wordpress/wp-content/plugins/wpessential/wpessential.php' },
         { step: 'activatePlugin', pluginPath: '/wordpress/wp-content/plugins/wpessential-pro/wpessential-pro.php' },
         signedInAccountStep(),
+        { step: 'runPHP', code: `<?php require_once '/wordpress/wp-load.php';
+          $admin = get_user_by('login', 'admin');
+          if (!$admin) { throw new RuntimeException('Playground administrator missing.'); }
+          wp_set_password('${password}', $admin->ID);
+          delete_transient('wpessential_activation_redirect_' . $admin->ID); ?>` },
       ],
     },
   });
@@ -30,6 +36,11 @@ for (const [module, slug, title] of [
   ['columns', 'wpessential-admin-columns', '#wpessential-columns-view-name'],
 ]) {
   test(module + ' shared panels in Playground', async ({page}) => {
+    await page.goto(site.serverUrl + '/wp-login.php');
+    await page.locator('#user_login').fill('admin');
+    await page.locator('#user_pass').fill(password);
+    await page.locator('#wp-submit').click();
+    await expect(page.locator('#wpadminbar')).toBeAttached();
     const response = await page.goto(site.serverUrl + '/wp-admin/admin.php?page=' + slug);
     expect(response.status()).toBe(200);
     const form = page.locator('form[data-wpe-builder-workspace]');
