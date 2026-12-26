@@ -307,7 +307,9 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
       await page.addScriptTag({ url: script });
       const table = page.locator('#wpessential-custom-tables-table[data-wpe-table="ready"]');
       await expect(table.getByRole('button', { name: 'Review migration' })).toHaveCount(2);
-      await page.locator('#wpessential-custom-tables-table-search').fill('Authors');
+      const search = page.locator('#wpessential-custom-tables-table-search');
+      await search.fill('Authors');
+      await search.press('Enter');
       await expect(table.getByText('Books')).toBeHidden();
       await expect(table.getByText('Authors')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Execute migration' })).toHaveCount(0);
