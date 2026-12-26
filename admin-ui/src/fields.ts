@@ -1127,7 +1127,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	const form = document.getElementById( 'wpessential-fields-form' );
 	const api = coreBuilder();
 	const snapshot = (): string => JSON.stringify( [ fields, form ? Array.from(
-		form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>( 'input, select, textarea' ),
+		form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>( 'input:not([type="hidden"]):not([type="submit"]):not([role="combobox"]):not([type="search"]), select, textarea' ),
 		control => control instanceof HTMLInputElement && [ 'checkbox', 'radio' ].includes( control.type )
 			? control.checked : control instanceof HTMLSelectElement && control.multiple
 				? Array.from( control.selectedOptions, option => option.value ) : control.value
@@ -1136,11 +1136,17 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	let loadedDraft = '';
 	if ( form instanceof HTMLFormElement ) {
 		const validateButton = button( 'wpessential-fields-validate' );
-		const prepare = () => ( { data: request(), version: snapshot() } );
+		// Validate authored changes only. WordPress may update auxiliary form controls on submit.
+		let edits = 0;
+		const recordEdit = () => { edits++; };
+		form.addEventListener( 'input', recordEdit );
+		form.addEventListener( 'change', recordEdit );
+		const versionOfDraft = () => JSON.stringify( [ edits, fields ] );
+		const prepare = () => ( { data: request(), version: versionOfDraft() } );
 		type Prepared = ReturnType<typeof prepare>;
 		const check = async ( { data, version }: Prepared ): Promise<boolean> => {
 			const report = await validate( data );
-			if ( version !== snapshot() ) {
+			if ( version !== versionOfDraft() ) {
 				clearValidation();
 				throw new Error( 'Fields changed during validation. Review the changes and try again.' );
 			}
