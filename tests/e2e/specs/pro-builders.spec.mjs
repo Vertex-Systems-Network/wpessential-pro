@@ -310,8 +310,8 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
       const search = page.locator('#wpessential-custom-tables-table-search');
       await search.fill('Authors');
       await search.press('Enter');
-      await expect(table.getByText('Books')).toBeHidden();
-      await expect(table.getByText('Authors')).toBeVisible();
+      await expect(table.locator('td[data-wpe-column="table"]').getByText('Books', { exact: true })).toBeHidden();
+      await expect(table.locator('td[data-wpe-column="table"]').getByText('Authors', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Execute migration' })).toHaveCount(0);
       await test.info().attach('custom-tables-filter', { body: await table.screenshot(), contentType: 'image/png' });
     }
