@@ -1,3 +1,4 @@
+import { bindListing, coreBuilder, mountWorkspace } from './core-builder';
 import {
 	collectGroupSettings,
 	fieldSettingsPanel,
@@ -848,11 +849,11 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 		renderDefinitions( definitions );
 	};
 
-	const validate = async (): Promise< ValidationReport > => {
+	const validate = async ( data: JsonObject ): Promise< ValidationReport > => {
 		const result = await post(
 			bootstrap,
 			bootstrap.routes.validate,
-			request()
+			data
 		);
 		const report = parseValidation( result );
 		if ( ! report ) {
@@ -947,7 +948,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	};
 	const table = document.getElementById( 'wpessential-fields-table' );
 	if ( UI && table instanceof HTMLTableElement ) {
-		UI.enhanceTable( table, {
+		bindListing( UI, table, {
 			listingSchema: {
 				schemaVersion: 1,
 				id: 'field-groups',
@@ -1124,49 +1125,84 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	} );
 
 	const form = document.getElementById( 'wpessential-fields-form' );
+	const api = coreBuilder();
+	const snapshot = (): string => JSON.stringify( [ fields, form ? Array.from(
+		form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>( 'input, select, textarea' ),
+		control => control instanceof HTMLInputElement && [ 'checkbox', 'radio' ].includes( control.type )
+			? control.checked : control instanceof HTMLSelectElement && control.multiple
+				? Array.from( control.selectedOptions, option => option.value ) : control.value
+	) : [] ] );
+	const draft = form instanceof HTMLFormElement ? api?.editorSession( form, snapshot ) : undefined;
+	let loadedDraft = '';
 	if ( form instanceof HTMLFormElement ) {
-		form.addEventListener( 'change', clearValidation );
-		form.addEventListener( 'submit', ( event ) => {
-			event.preventDefault();
-			void run( async () => {
-				const report = await validate();
-				if ( ! report.valid ) {
-					setNotice(
-						'Field Group was not saved because validation found blocking issues.',
-						true
-					);
-					return;
-				}
-				const editing = current() !== undefined;
-				await post( bootstrap, bootstrap.routes.save, request() );
+		const validateButton = button( 'wpessential-fields-validate' );
+		const prepare = () => ( { data: request(), version: snapshot() } );
+		type Prepared = ReturnType<typeof prepare>;
+		const check = async ( { data, version }: Prepared ): Promise<boolean> => {
+			const report = await validate( data );
+			if ( version !== snapshot() ) {
+				clearValidation();
+				throw new Error( 'Fields changed during validation. Review the changes and try again.' );
+			}
+			return report.valid;
+		};
+		const blocked = () => setNotice( 'Field Group was not saved because validation found blocking issues.', true );
+		const save = async ( { data }: Prepared ): Promise<void> => {
+			const editing = current() !== undefined;
+			form.inert = true;
+			try {
+				await post( bootstrap, bootstrap.routes.save, data );
 				const message = editing ? 'Field Group updated.' : 'Field Group created.';
 				if ( bootstrap.view === 'edit' && bootstrap.listUrl ) {
+					draft?.close();
 					window.location.href = `${ bootstrap.listUrl }&wpe_notice=${ encodeURIComponent( message ) }`;
 					return;
 				}
 				await refresh();
 				reset();
+				draft?.capture();
+				loadedDraft = snapshot();
 				setNotice( message );
+			} finally {
+				form.inert = false;
+			}
+		};
+		if ( api ) {
+			mountWorkspace( api, form, 'fields', 'Field Group', [
+				form.querySelector<HTMLElement>( 'button[type="submit"], input[type="submit"], .button-primary' ),
+				validateButton, button( 'wpessential-fields-cancel' ),
+			] );
+			api.bindEditorWorkflow( form, { run, prepare, validate: check, save, clear: clearValidation, blocked, validateButton } );
+		} else {
+			form.addEventListener( 'change', clearValidation );
+			form.addEventListener( 'submit', event => {
+				event.preventDefault();
+				void run( async () => {
+					const input = prepare();
+					if ( await check( input ) ) await save( input );
+					else blocked();
+				} );
 			} );
-		} );
+			validateButton?.addEventListener( 'click', () => void run( async () => { await check( prepare() ); } ) );
+		}
 	}
-
-	button( 'wpessential-fields-validate' )?.addEventListener( 'click', () => {
-		void run( async () => {
-			await validate();
-		} );
-	} );
-	let loadedDraft = '';
 	button( 'wpessential-fields-cancel' )?.addEventListener( 'click', async () => {
 		if ( busy ) return;
-		if ( loadedDraft && JSON.stringify( request() ) !== loadedDraft ) {
+		const pending = snapshot();
+		if ( draft ) {
+			if ( !await draft.allowDiscard() ) return;
+		} else if ( loadedDraft && pending !== loadedDraft ) {
 			if ( ! ( UI?.confirmDiscard ? await UI.confirmDiscard() : window.confirm( 'Discard unsaved changes?' ) ) ) return;
 		}
+		if ( busy || pending !== snapshot() ) return;
 		if ( bootstrap.view === 'edit' && bootstrap.listUrl ) {
+			draft?.close();
 			window.location.href = bootstrap.listUrl;
 			return;
 		}
 		reset();
+		draft?.capture();
+		loadedDraft = snapshot();
 	} );
 	root.addEventListener( 'click', ( event ) => {
 		const target = event.target instanceof HTMLElement ? event.target.closest< HTMLButtonElement >( '[data-wpessential-fields-values]' ) : null;
@@ -1192,7 +1228,11 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			edit( opened );
 		}
 	}
-	if ( bootstrap.view === 'edit' ) loadedDraft = JSON.stringify( request() );
+	if ( form instanceof HTMLFormElement ) {
+		form.dispatchEvent( new Event( 'wpe:builder-loaded' ) );
+		draft?.capture();
+		loadedDraft = snapshot();
+	}
 	root.dataset.wpessentialEnhanced = 'ready';
 	window.dispatchEvent(
 		new CustomEvent( 'wpessential:admin-ready', {

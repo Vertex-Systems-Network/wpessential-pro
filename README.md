@@ -58,3 +58,7 @@ To re-run one, point it at the Free checkout first.
 ## License
 
 GPL-3.0-or-later.
+
+## Shared builder integration
+
+Admin Columns and Custom Fields use Free's public builderV1 listing, workspace, session and submit bindings when version 1 is present. Older Free builds retain the original editor and table path. Pro still owns its field controls, validation requests, lifecycle, previews and revision checks. The builder job in wp-env-audit pairs these screens with Free #1758 and checks clean and edited navigation before discard.

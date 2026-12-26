@@ -53,6 +53,15 @@ async function clickFieldRowAction(page, key, label) {
   await row.getByRole('button', { name: label }).click();
 }
 
+async function verifyWorkspace(page, name, clean) {
+  if (process.env.WPE_BUILDER_PAIR !== '1') return;
+  const workspace = page.locator('form[data-wpe-builder-workspace]');
+  await expect(workspace).toHaveCount(1);
+  await expect(workspace.locator('.wpe-ui-builder-workspace__sidebar')).toBeVisible();
+  expect(await page.evaluate(() => document.dispatchEvent(new Event('wpe:before-screen-replace', { cancelable: true })))).toBe(clean);
+  if (clean) await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+}
+
 test('Custom Fields: every field type with every setting', async ({ page, audit }) => {
   test.setTimeout(1_800_000);
   await openAdmin(page, 'wpessential-fields&view=edit');
@@ -86,10 +95,17 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
       if (process.env.WPE_SCHEMA_PAIR === '1' && type === types[0]) {
         const title = page.locator('#wpessential-fields-group-title');
+        await verifyWorkspace(page, 'Local field title', true);
         await title.fill('Local field title');
+        await verifyWorkspace(page, 'Local field title', false);
         await page.locator('#wpessential-fields-cancel').click();
         await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Keep editing' }).click();
         await expect(title).toHaveValue('Local field title');
+        if (process.env.WPE_BUILDER_PAIR === '1') {
+          await page.locator('#wpessential-fields-cancel').click();
+          await page.getByRole('dialog').getByRole('button', { name: 'Discard changes' }).click();
+          await expect(page.locator('#wpessential-fields-form')).toHaveCount(0);
+        }
       }
     });
   }
@@ -190,11 +206,11 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
   await audit('admin-columns', 'create with every option set', async () => {
     await openAdmin(page, 'wpessential-admin-columns');
     await page.getByRole('button', { name: 'Add Column' }).click();
-    await fillAll(root.locator('form').first(), {
+    await fillAll(root.locator('form.wpessential-columns__form'), {
       'wpessential-columns-view-name': name, 'wpessential-columns-target': 'post', 'wpessential-columns-saved-view': null,
       'wpessential-columns-assign-users': '1', 'wpessential-columns-assign-roles': 'administrator',
     });
-    entered = await snapshot(root.locator('form').first());
+    entered = await snapshot(root.locator('form.wpessential-columns__form'));
     await page.getByRole('button', { name: 'Save Column Set' }).click();
     await expect(root.getByText('Saving revisioned Column Set definition…')).toBeHidden({ timeout: 30_000 });
     expect(await root.getByText(/^blocked:|could not|error/i).allInnerTexts()).toEqual([]);
@@ -209,12 +225,14 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
     // Column cards get new draft ids when reopened, so compare them in order rather than by id.
     const columns = (values) => Object.entries(values).filter(([key]) => /-\d+$/.test(key)).map(([key, value]) => `${key.replace(/-\d+$/, '')}=${value}`);
-    const reopened = await snapshot(root.locator('form').first());
+    const reopened = await snapshot(root.locator('form.wpessential-columns__form'));
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
     if (process.env.WPE_SCHEMA_PAIR === '1') {
       const title = page.locator('#wpessential-columns-view-name');
+      await verifyWorkspace(page, 'Local changes', true);
       await title.fill('Local changes');
+      await verifyWorkspace(page, 'Local changes', false);
       await row.hover();
       await row.locator('[data-wpe-open-view]').click();
       const dialog = page.getByRole('dialog', { name: 'Discard unsaved changes?' });

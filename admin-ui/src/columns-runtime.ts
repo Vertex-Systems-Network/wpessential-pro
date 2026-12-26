@@ -1,3 +1,4 @@
+import { bindListing, coreBuilder, mountWorkspace } from './core-builder';
 import {
 	assertViewSettings,
 	mountAdminColumnsScaffold,
@@ -1179,7 +1180,7 @@ function wireSave(
 	saveHelp.textContent =
 		'Saves only this revisioned Column Set definition through the shared WPEssential Ability/AJAX layer. Row data is never mutated here.';
 
-	save.addEventListener( 'click', async () => {
+	const persist = async (): Promise<void> => {
 		if ( inFlight || session.replacing ) {
 			return;
 		}
@@ -1248,6 +1249,38 @@ function wireSave(
 			save.disabled = false;
 			save.textContent = 'Save Column Set';
 		}
+	};
+	const api = coreBuilder();
+	const form = save.form;
+	if ( !api || !form ) {
+		save.addEventListener( 'click', persist );
+		return;
+	}
+	const identity = ( key: string ) => {
+		const control = document.createElement( 'input' );
+		control.type = 'hidden';
+		control.id = 'wpessential-columns-' + key;
+		form.append( control );
+		return control;
+	};
+	const id = identity( 'id' );
+	const revision = identity( 'revision' );
+	const draft = api.editorSession( form, () => String( session.editVersion ) );
+	const sync = () => {
+		id.value = session.definitionId ?? '';
+		revision.value = String( session.revision ?? '' );
+		form.dispatchEvent( new Event( 'wpe:builder-loaded' ) );
+		if ( session.editVersion === session.savedVersion ) draft.capture();
+	};
+	save.type = 'submit';
+	mountWorkspace( api, form, 'columns', 'Column Set', [ save, saveHelp ] );
+	root.addEventListener( 'wpessential:columns-session-changed', sync );
+	sync();
+	api.bindEditorWorkflow( form, {
+		run: api.editorRunner( form, message => { status.textContent = message; } ),
+		prepare: () => session.editVersion,
+		validate: version => !session.replacing && version === session.editVersion,
+		save: persist,
 	} );
 }
 
@@ -1288,7 +1321,7 @@ function wireBrowse(
 	}
 	table.createTBody();
 	field.append( heading, help, table );
-	form.prepend( field );
+	form.before( field );
 
 	let summaries = new Map< string, SavedSummary >();
 	let loading = false;
@@ -1471,7 +1504,7 @@ function wireBrowse(
 				},
 			} );
 			const ui = ( window as unknown as { wpessentialUi?: SharedListTableUi } ).wpessentialUi;
-			ui?.enhanceTable( table, {
+			if ( ui ) bindListing( ui, table, {
 				listingSchema: {
 					schemaVersion: 1,
 					id: 'column-sets',
