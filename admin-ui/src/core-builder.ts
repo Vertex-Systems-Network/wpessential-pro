@@ -91,8 +91,9 @@ export function mountNativeList( table: HTMLTableElement, id: string, itemsLabel
 	const api = coreBuilder();
 	const headers = Array.from( table.tHead?.rows[0]?.cells ?? [] );
 	if ( ! api || headers.length !== keys.length || table.tBodies[0]?.rows[0]?.cells.length !== keys.length ) return;
+	table.id ||= 'wpessential-' + id + '-table';
 	const columns = keys.map( ( key, index ) => ( {
-		key, label: headers[index]?.textContent?.trim() || 'Actions', visible: true, required: true,
+		key, label: headers[index]?.textContent?.trim() || 'Actions', visible: true, required: index === 0 || key === 'actions',
 		...( key === 'actions' ? {} : { sort: key === 'revision' ? 'number' : 'text' } ),
 	} ) );
 	const schema = { schemaVersion: 1, id, type: 'listing', itemsLabel, perPage: 20, columns };

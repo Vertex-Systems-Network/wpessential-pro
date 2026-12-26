@@ -292,6 +292,27 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
   await audit('custom-tables', 'screen opens', async () => {
     await openAdmin(page, 'wpessential-custom-tables');
     await expect(body(page)).toContainText('Custom Tables');
+    if (process.env.WPE_PANELS_PAIR === '1') {
+      // Exercise populated lists without creating or mutating database tables.
+      const script = await page.locator('script[src*="/custom-tables.js"]').first().getAttribute('src');
+      await page.evaluate(() => {
+        const node = document.getElementById('wpessential-custom-tables-bootstrap');
+        const config = JSON.parse(node.textContent);
+        config.tables = ['Books', 'Authors'].map((label, index) => ({
+          label, key: label.toLowerCase(), revision: index + 1, definition_id: 'fixture-' + index,
+        }));
+        node.textContent = JSON.stringify(config);
+        document.getElementById('wpessential-custom-tables-app').replaceChildren();
+      });
+      await page.addScriptTag({ url: script });
+      const table = page.locator('#wpessential-custom-tables-table[data-wpe-table="ready"]');
+      await expect(table.getByRole('button', { name: 'Review migration' })).toHaveCount(2);
+      await page.locator('#wpessential-custom-tables-table-search').fill('Authors');
+      await expect(table.getByText('Books')).toBeHidden();
+      await expect(table.getByText('Authors')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Execute migration' })).toHaveCount(0);
+      await test.info().attach('custom-tables-filter', { body: await table.screenshot(), contentType: 'image/png' });
+    }
   });
   notBuilt('custom-tables', 'create table definition', 'Screen lists definitions only ("No Custom Tables definitions exist yet"); no create form.');
 });
