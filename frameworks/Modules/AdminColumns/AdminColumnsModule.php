@@ -370,6 +370,9 @@ final class AdminColumnsModule implements ModuleInterface {
 			];
 			$required[]       = 'id';
 		}
+		if ( $action === AdminColumnsViewAbilityHandler::GET ) {
+			$properties['history_before'] = [ 'type' => 'integer', 'minimum' => 1 ];
+		}
 		if ( $action === AdminColumnsViewAbilityHandler::SAVE ) {
 			$properties['id']                = [
 				'type'    => [ 'string', 'null' ],

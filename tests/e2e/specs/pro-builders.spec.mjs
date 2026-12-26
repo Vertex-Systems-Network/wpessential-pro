@@ -59,6 +59,24 @@ async function verifyWorkspace(page, name, clean) {
   await expect(workspace).toHaveCount(1);
   await expect(workspace.locator('.wpe-ui-builder-workspace__sidebar')).toBeVisible();
   expect(await page.evaluate(() => document.dispatchEvent(new Event('wpe:before-screen-replace', { cancelable: true })))).toBe(clean);
+  if (clean && process.env.WPE_PANELS_PAIR === '1') {
+    await expect(workspace.locator('.wpe-ui-editor-body')).toHaveCount(1);
+    const history = workspace.getByRole('button', {name: 'Revision history'});
+    await history.press('Enter');
+    await expect(history).toHaveAttribute('aria-expanded', 'true');
+    await expect(workspace.locator('.wpe-ui-editor-history summary').first()).toContainText('Revision');
+    await history.click();
+    await workspace.getByRole('button', {name: 'Export JSON'}).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('link', {name: 'Download JSON'})).toHaveAttribute('download', /^(fields|columns)\.json$/);
+    await page.keyboard.press('Escape');
+    await workspace.getByRole('button', {name: 'Duplicate as draft'}).click();
+    await expect(dialog.locator('textarea')).toHaveValue(/wpessential\.(fields|columns)/);
+    await dialog.getByRole('button', {name: 'Preview import'}).click();
+    await expect(dialog.getByRole('button', {name: 'Create draft'})).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
   if (clean) await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
 

@@ -29,6 +29,7 @@ type Bootstrap = {
 	ajaxAction: string;
 	routes: {
 		list: Route;
+		get?: Route;
 		catalog: Route;
 		validate: Route;
 		save: Route;
@@ -671,6 +672,7 @@ async function openValues( config: NonNullable< Bootstrap[ 'values' ] >, group: 
 function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	let definitions = [ ...bootstrap.definitions ];
 	let fields: JsonObject[] = [];
+	let restored: JsonObject | undefined;
 	// Fields whose key still follows the label; editing the key by hand removes them.
 	const autoKeys = new WeakSet< JsonObject >();
 	const uniqueKey = ( base: string, self: JsonObject ): string => {
@@ -698,6 +700,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	};
 
 	const reset = (): void => {
+		restored = undefined;
 		const form = document.getElementById( 'wpessential-fields-form' );
 		if ( form instanceof HTMLFormElement ) {
 			form.reset();
@@ -786,7 +789,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	const payload = (): JsonObject => {
 		const existing = current();
 		return {
-			...( existing?.payload ?? {} ),
+			...( restored ?? existing?.payload ?? {} ),
 			group_key:
 				input( 'wpessential-fields-group-key' )?.value.trim() ?? '',
 			title:
@@ -1177,7 +1180,52 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			mountWorkspace( api, form, 'fields', 'Field Group', [
 				form.querySelector<HTMLElement>( 'button[type="submit"], input[type="submit"], .button-primary' ),
 				validateButton, button( 'wpessential-fields-cancel' ),
-			] );
+			], {
+				settings: [ select( 'wpessential-fields-status' )?.closest( 'p' ) ?? null ],
+				current: () => {
+					const entry = current();
+					return entry ? { id: entry.id, revision: entry.revision } : null;
+				},
+				read: payload,
+				snapshot,
+				history: async before => {
+					const entry = current();
+					const route = bootstrap.routes.get;
+					if ( !entry || !isRoute( route ) || route.type !== 'fields.get.group' ) throw new Error( 'Reopen the saved group.' );
+					return post( bootstrap, route, { id: entry.id, history_before: before } );
+				},
+				restore: values => {
+					const entry = current();
+					if ( !entry || values.group_key !== entry.payload.group_key || !Array.isArray( values.fields ) || !values.fields.every( isObject ) ) {
+						throw new Error( 'This revision is incompatible with the current group.' );
+					}
+					restored = values;
+					edit( { ...entry, payload: values } );
+				},
+				transfer: {
+					copy: values => ( { ...values, group_key: String( values.group_key ).slice( 0, 35 ) + '_copy', title: String( values.title ) + ' copy' } ),
+					preview: async values => {
+						if ( !Array.isArray( values.fields ) || values.trashed !== undefined || !values.group_key ) throw new Error( 'Invalid group template.' );
+						const listing = await post( bootstrap, bootstrap.routes.list, {} );
+						if ( !isObject( listing ) || !Array.isArray( listing.definitions ) || !listing.definitions.every( isDefinition ) ) throw new Error( 'Cannot verify group keys.' );
+						if ( listing.definitions.some( item => item.payload.group_key === values.group_key ) ) throw new Error( 'Group key already exists. Choose another key.' );
+						// New groups receive fresh identities from the server, including nested fields.
+						const clean = ( rows: unknown[], depth: number ): JsonObject[] => rows.map( row => {
+							if ( !isObject( row ) || depth > 20 ) throw new Error( 'Invalid field structure.' );
+							const next = { ...row };
+							delete next.uuid;
+							if ( Array.isArray( next.subfields ) ) next.subfields = clean( next.subfields, depth + 1 );
+							return next;
+						} );
+						const candidate = { ...values, fields: clean( values.fields, 0 ) };
+						const result = parseValidation( await post( bootstrap, bootstrap.routes.validate, { payload: candidate, status: 'draft' } ) );
+						if ( !result?.valid ) throw new Error( result?.issues[0]?.message ?? 'Invalid group definition.' );
+						return candidate;
+					},
+					create: values => post( bootstrap, bootstrap.routes.save, { payload: values, status: 'draft' } ),
+					created: () => setNotice( 'New draft created. Open All field groups to view it. The current editor was preserved.' ),
+				},
+			} );
 			api.bindEditorWorkflow( form, { run, prepare, validate: check, save, clear: clearValidation, blocked, validateButton } );
 		} else {
 			form.addEventListener( 'change', clearValidation );

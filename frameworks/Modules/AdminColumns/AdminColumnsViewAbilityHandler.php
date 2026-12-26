@@ -38,7 +38,7 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 		return match ( $this->action ) {
 			self::LIST => $this->list(),
 			self::GET => $this->get( $input ),
-			self::SAVE => $this->save( $input ),
+			self::SAVE => $this->save( $input, $context ),
 			self::STATUS  => $this->changeStatus( $input ),
 			self::TRASH   => $this->trash( $input ),
 			self::RESTORE => $this->restore( $input ),
@@ -54,15 +54,18 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 		];
 	}
 
-	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
+	/** @param array<string,mixed> $input @return array<string,mixed> */
 	private function get( array $input ): array {
+		if ( array_key_exists( 'history_before', $input ) ) {
+			return $this->views->history( $this->requiredUuid( $input, 'id' ), $input['history_before'] );
+		}
 		return [
 			'definition' => $this->serialize( $this->views->get( $this->requiredUuid( $input, 'id' ) ) ),
 		];
 	}
 
 	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
-	private function save( array $input ): array {
+	private function save( array $input, ExecutionContext $context ): array {
 		$payload = $input['payload'] ?? null;
 		if ( ! is_array( $payload ) || array_is_list( $payload ) ) {
 			throw new InvalidArgumentException( 'Admin Columns View payload must be an object/map.' );
@@ -75,7 +78,7 @@ final readonly class AdminColumnsViewAbilityHandler implements AbilityHandlerInt
 
 		$expectedRevision = $this->expectedRevision( $input, $id !== null );
 		$status           = $this->status( $input['status'] ?? DefinitionStatus::Draft->value );
-		$definition       = $this->views->save( $payload, $status, $id, $expectedRevision );
+		$definition       = $this->views->save( $payload, $status, $id, $expectedRevision, $context );
 
 		return [ 'definition' => $this->serialize( $definition ) ];
 	}

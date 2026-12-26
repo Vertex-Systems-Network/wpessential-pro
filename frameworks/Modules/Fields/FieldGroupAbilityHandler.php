@@ -45,9 +45,9 @@ final readonly class FieldGroupAbilityHandler implements AbilityHandlerInterface
 		return match ( $this->action ) {
 			self::LIST => $this->list(),
 			self::GET => $this->get( $input ),
-			self::SAVE => $this->save( $input ),
-			self::STATUS => $this->changeStatus( $input ),
-			self::LIFECYCLE => $this->lifecycle( $input ),
+			self::SAVE => $this->save( $input, $context ),
+			self::STATUS => $this->changeStatus( $input, $context ),
+			self::LIFECYCLE => $this->lifecycle( $input, $context ),
 			default => throw new RuntimeException( 'Unsupported Field Group ability action.' ),
 		};
 	}
@@ -64,13 +64,17 @@ final readonly class FieldGroupAbilityHandler implements AbilityHandlerInterface
 		return [ 'definitions' => array_map( $this->serialize( ... ), $definitions ) ];
 	}
 
-	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
+	/** @param array<string,mixed> $input @return array<string,mixed> */
 	private function get( array $input ): array {
-		return [ 'definition' => $this->serialize( $this->owned( $this->requiredUuid( $input, 'id' ) ) ) ];
+		$current = $this->owned( $this->requiredUuid( $input, 'id' ) );
+		if ( array_key_exists( 'history_before', $input ) && class_exists( \WPEssential\Platform\Definitions\EditorRevisionPage::class ) ) {
+			return \WPEssential\Platform\Definitions\EditorRevisionPage::read( $this->definitions, $current, $input['history_before'] );
+		}
+		return [ 'definition' => $this->serialize( $current ) ];
 	}
 
 	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
-	private function save( array $input ): array {
+	private function save( array $input, ExecutionContext $context ): array {
 		$payload = $input['payload'] ?? null;
 		if ( ! is_array( $payload ) || array_is_list( $payload ) ) {
 			throw new InvalidArgumentException( 'Field Group payload must be an object/map.' );
@@ -114,12 +118,16 @@ final readonly class FieldGroupAbilityHandler implements AbilityHandlerInterface
 			dependencies: $existing?->dependencies ?? [],
 		);
 		$candidate = $this->withChecksum( $candidate );
-		$this->definitions->save( $candidate );
+		if ( $this->definitions instanceof \WPEssential\Contracts\DefinitionRevisionRepositoryInterface ) {
+			$this->definitions->saveWithContext( $candidate, $context );
+		} else {
+			$this->definitions->save( $candidate );
+		}
 		return [ 'definition' => $this->serialize( $candidate ) ];
 	}
 
 	/** @param array<string,mixed> $input @return array{definition:array<string,mixed>} */
-	private function changeStatus( array $input ): array {
+	private function changeStatus( array $input, ExecutionContext $context ): array {
 		$existing = $this->owned( $this->requiredUuid( $input, 'id' ) );
 		$this->assertExpectedRevision( $input, $existing );
 		$status  = $this->statusFromInput( $input, $existing->status, required: true );
@@ -147,7 +155,11 @@ final readonly class FieldGroupAbilityHandler implements AbilityHandlerInterface
 			dependencies: $existing->dependencies,
 		);
 		$candidate = $this->withChecksum( $candidate );
-		$this->definitions->save( $candidate );
+		if ( $this->definitions instanceof \WPEssential\Contracts\DefinitionRevisionRepositoryInterface ) {
+			$this->definitions->saveWithContext( $candidate, $context );
+		} else {
+			$this->definitions->save( $candidate );
+		}
 		return [ 'definition' => $this->serialize( $candidate ) ];
 	}
 
@@ -158,7 +170,7 @@ final readonly class FieldGroupAbilityHandler implements AbilityHandlerInterface
 	 * @param array<string,mixed> $input
 	 * @return array<string,mixed>
 	 */
-	private function lifecycle( array $input ): array {
+	private function lifecycle( array $input, ExecutionContext $context ): array {
 		$existing = $this->owned( $this->requiredUuid( $input, 'id' ) );
 		$this->assertExpectedRevision( $input, $existing );
 		$action  = (string) ( $input['action'] ?? '' );
@@ -213,7 +225,11 @@ final readonly class FieldGroupAbilityHandler implements AbilityHandlerInterface
 				dependencies: $existing->dependencies,
 			)
 		);
-		$this->definitions->save( $candidate );
+		if ( $this->definitions instanceof \WPEssential\Contracts\DefinitionRevisionRepositoryInterface ) {
+			$this->definitions->saveWithContext( $candidate, $context );
+		} else {
+			$this->definitions->save( $candidate );
+		}
 
 		return [ 'definition' => $this->serialize( $candidate ) ];
 	}

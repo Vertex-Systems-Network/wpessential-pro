@@ -97,6 +97,7 @@ final readonly class AdminColumnsViewDefinitionService {
 		DefinitionStatus $status = DefinitionStatus::Draft,
 		?string $id = null,
 		?int $expectedRevision = null,
+		?\WPEssential\Platform\Auth\ExecutionContext $context = null,
 	): Definition {
 		if ( array_key_exists( 'trashed', $payload ) ) {
 			throw new InvalidArgumentException( 'The Admin Columns Trash marker is system managed.' );
@@ -136,8 +137,21 @@ final readonly class AdminColumnsViewDefinitionService {
 			dependencies: $existing?->dependencies ?? [],
 		);
 		$candidate = $this->withChecksum( $candidate );
-		$this->definitions->save( $candidate );
+		if ( $context !== null && $this->definitions instanceof \WPEssential\Contracts\DefinitionRevisionRepositoryInterface ) {
+			$this->definitions->saveWithContext( $candidate, $context );
+		} else {
+			$this->definitions->save( $candidate );
+		}
 		return $candidate;
+	}
+
+	/** @return array<string,mixed> */
+	public function history( string $id, mixed $before ): array {
+		$current = $this->owned( $id );
+		if ( ! class_exists( \WPEssential\Platform\Definitions\EditorRevisionPage::class ) ) {
+			throw new RuntimeException( 'Revision browsing requires a newer Free plugin.' );
+		}
+		return \WPEssential\Platform\Definitions\EditorRevisionPage::read( $this->definitions, $current, $before );
 	}
 
 	public function changeStatus( string $id, DefinitionStatus $status, int $expectedRevision ): Definition {

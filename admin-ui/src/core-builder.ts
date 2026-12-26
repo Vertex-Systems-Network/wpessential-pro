@@ -1,6 +1,25 @@
 type Options = Record< string, unknown >;
 type Run = ( operation: () => Promise<void> ) => Promise<void>;
+interface PanelOptions {
+	current: () => { id: string; revision: number } | null;
+	read: () => Options;
+	snapshot: () => string;
+	settings?: Array<HTMLElement | null>;
+	history: ( before: number ) => Promise<unknown>;
+	restore: ( payload: Options ) => void;
+	transfer: {
+		preview: ( payload: Options ) => Promise<Options>;
+		create: ( payload: Options ) => Promise<unknown>;
+		created: ( id: string ) => void;
+		copy: ( payload: Options ) => Options;
+	};
+	commands?: Array<{ label: string; run: () => Promise<void>; available: () => boolean; confirm?: string }>;
+}
+
 interface CoreBuilder {
+	mountEditor?: ( form: HTMLFormElement, options: PanelOptions & {
+		prefix: string; title: string; controls: Array<HTMLElement | null>;
+	} ) => void;
 	version: number;
 	bindListing( table: HTMLTableElement, definition: Options ): void;
 	bindBuilderWorkspace( form: HTMLFormElement, config: Options ): void;
@@ -34,7 +53,12 @@ export function bindListing( ui: { enhanceTable( table: HTMLTableElement, option
 }
 
 // Move the original controls so module listeners and third-party field instances survive.
-export function mountWorkspace( api: CoreBuilder, form: HTMLFormElement, prefix: string, title: string, controls: Array<HTMLElement | null> ): void {
+export function mountWorkspace( api: CoreBuilder, form: HTMLFormElement, prefix: string, title: string, controls: Array<HTMLElement | null>, options: PanelOptions ): void {
+	if ( api.mountEditor ) {
+		api.mountEditor( form, { prefix, title, controls, ...options } );
+		return;
+	}
+	// Compatibility for the original builderV1 shipped before mountEditor.
 	if ( form.hasAttribute( 'data-wpe-builder-workspace' ) ) return;
 	const actions = document.createElement( 'div' );
 	actions.className = 'wpe-ui-builder__actions';
