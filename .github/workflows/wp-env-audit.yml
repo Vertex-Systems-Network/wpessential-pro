@@ -43,6 +43,8 @@ jobs:
             free_ref: ${{ inputs.free_ref || vars.WPE_FREE_REF || 'main' }}
           - suite: schema
             free_ref: '358787bafc34fac27ab45c6fe01f5f92f5ba0f7a'
+          - suite: builder
+            free_ref: 'c097b5bff4b9c29115f8ad6b938a636491285390'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -117,7 +119,8 @@ jobs:
           WPE_E2E_BASE_URL: http://localhost:8888
           WPE_E2E_PRO: '1'
           WPE_E2E_THEME_PAIR: '1'
-          WPE_SCHEMA_PAIR: ${{ matrix.suite == 'schema' && '1' || '0' }}
+          WPE_BUILDER_PAIR: ${{ matrix.suite == 'builder' && '1' || '0' }}
+          WPE_SCHEMA_PAIR: ${{ matrix.suite != 'default' && '1' || '0' }}
           WPE_E2E_SPEC_DIRS: ${{ github.workspace }}/tests/e2e/specs
           WPE_E2E_WP_CLI: npx --yes @wordpress/env@12.1.0 run cli wp
           WPE_E2E_WP_ENV_DIR: ${{ github.workspace }}
