@@ -5,3 +5,4 @@
 - Add personal listing previews, role capability inspection and inactive Dashboard Widget text drafts.
 - Persist plain text suffixes, empty values, ellipsis and tooltip preferences per column. Preserve old defaults and map 634 historical IDs to canonical contracts.
 - Save, restore and remove one validated query per site and account without retaining post content from results.
+- Run the paired admin audit against the Free revision with the corrected accessibility stylesheet assertions.
