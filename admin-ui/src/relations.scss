@@ -1,0 +1,14 @@
+[aria-labelledby="wpessential-relations-editor-title"] [data-wpe-builder-workspace] {
+	.submit {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+	}
+
+	.form-table input:not([type="checkbox"]),
+	.form-table select {
+		max-width: 100%;
+	}
+}

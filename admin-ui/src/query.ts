@@ -1,4 +1,5 @@
 import './query.scss';
+import { coreBuilder, mountNativeWorkspace } from './core-builder';
 
 type JsonObject = Record< string, unknown >;
 type QueryIdentity = {
@@ -383,6 +384,7 @@ export function mountQueryScaffold(
 	);
 	const form = element( 'form', 'wpessential-query__form' );
 	form.noValidate = true;
+	form.addEventListener( 'submit', ( event ) => event.preventDefault() );
 
 	const sourceSelect = element( 'select' );
 	sourceSelect.id = 'wpessential-query-source';
@@ -506,6 +508,14 @@ export function mountQueryScaffold(
 		executeHelp
 	);
 	root.replaceChildren( title, description, form );
+	const api = coreBuilder();
+	if ( api ) {
+		mountNativeWorkspace( api, form, 'query', 'Query structure', [ execute, executeHelp ] );
+		const heading = form.querySelector( '#wpessential-query-card-publishing' );
+		if ( heading ) heading.textContent = 'Execution';
+		const activity = form.querySelector<HTMLElement>( '[data-wpe-builder-card="activity"]' );
+		if ( activity ) activity.hidden = true;
+	}
 
 	const renderSourceControls = (): void => {
 		const source = sourceByRef( bootstrap, state.sourceRef );

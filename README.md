@@ -68,3 +68,9 @@ Admin Columns and Custom Fields use Free's public builderV1 listing, workspace, 
 With Free #1759, open a saved Field Group or Column Set and choose Revision history. Expand a revision to compare with current values. Restore to draft loads values without saving. The next save uses the active record ID, revision and lifecycle. Previously anonymous saves may lack attribution.
 
 Export JSON downloads an editor template, without post values or query rows. Use Import JSON with a unique group_key or view_key, or choose Duplicate as draft. Preview first. Creation uses the module's existing save ability in draft status and does not replace the open editor. Reload the listing to see the new draft. Check copied storage keys and references before publishing. The original builderV1 and earlier installations keep the existing UI when mountEditor is unavailable.
+
+## Native admin screens
+
+Relations uses the shared workspace for definition editing and a searchable, sortable listing. Connection changes still use their separate WordPress form. Query uses the same workspace for local AST authoring only. Custom Tables enhances the definition list without changing the review, approval, revalidation or verified backup requirements.
+
+Call mountNativeWorkspace with the existing form and action nodes. Call mountNativeList after inserting a populated table, passing stable keys in header order. Leave empty states and older installations without builderV1 on their native paths. Reverting these presentation adapters requires no data conversion.

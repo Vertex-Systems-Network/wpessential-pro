@@ -23,8 +23,8 @@
 	gap: 12px;
 	padding: 16px;
 	margin: 0;
-	border: 1px solid #c3c4c7;
-	background: #fff;
+	border: 1px solid var(--wpe-line, #c3c4c7);
+	background: var(--wpe-card, #fff);
 }
 
 .wpessential-query__fieldset legend {
@@ -64,7 +64,7 @@
 .wpessential-query__status {
 	padding: 10px 12px;
 	border-inline-start: 4px solid #2271b1;
-	background: #fff;
+	background: var(--wpe-card, #fff);
 }
 
 .wpessential-query__status--error {
@@ -76,8 +76,8 @@
 	overflow: auto;
 	padding: 16px;
 	margin: 0;
-	border: 1px solid #c3c4c7;
-	background: #fff;
+	border: 1px solid var(--wpe-line, #c3c4c7);
+	background: var(--wpe-card, #fff);
 	white-space: pre-wrap;
 	word-break: break-word;
 }
@@ -93,5 +93,18 @@
 	.wpessential-query__fieldset,
 	.wpessential-query__checks {
 		grid-template-columns: 1fr;
+	}
+}
+
+.wpessential-query__form[data-wpe-builder-workspace] {
+	grid-template-columns: minmax(0, 1fr);
+
+	[data-wpe-builder-basics] .wpe-ui-field-grid > div {
+		display: grid;
+		gap: 16px;
+	}
+
+	fieldset {
+		min-width: 0;
 	}
 }
