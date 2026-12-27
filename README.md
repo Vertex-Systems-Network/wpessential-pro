@@ -79,7 +79,7 @@ Call mountNativeWorkspace with the existing form and action nodes. Call mountNat
 
 Open the enabled module in Free #1760 or use its submenu. Dynamic Listings saves a personal date order, date visibility and page size on the current site. Roles shows explicit allow, deny and absent values, without changing grants. Dashboard Widgets creates inactive text drafts with a trusted component. Custom Tables links to the existing definition builder. Saving a definition does not execute database changes.
 
-Query JSON stays with its owner. Only open trusted drafts. File loading validates the shape and asks before replacing local edits. Preview uses the canonical Query consumer, a nonce, current-site permissions and individual post checks. No public endpoint or automatic publication is introduced.
+Save my query keeps one verified Query request per site and account. Saving replaces that account’s prior request after confirmation. Remove saved query deletes it and leaves local edits intact. Only semantic settings are saved, never preview rows. JSON downloads remain local. Only open trusted drafts. File loading validates the shape and asks before replacing local edits. Preview uses the canonical Query consumer, a nonce, current-site permissions and individual post checks. No public endpoint or automatic publication is introduced.
 
 ## Admin option review
 

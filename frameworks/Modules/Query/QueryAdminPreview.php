@@ -15,6 +15,7 @@ use WPEssential\Platform\WordPress\Abilities\WordPressExecutionContextFactory;
 
 final readonly class QueryAdminPreview {
 
+	public const DRAFT  = 'wpessential_query_admin_draft_v1';
 	public const ACTION = 'wpessential_query_preview';
 
 	public function __construct(
@@ -32,6 +33,16 @@ final readonly class QueryAdminPreview {
 			return;
 		}
 		check_admin_referer( self::ACTION );
+		$operation = isset( $_POST['operation'] ) && is_string( $_POST['operation'] ) ? sanitize_key( wp_unslash( $_POST['operation'] ) ) : 'preview';
+		if ( $operation === 'clear' ) {
+			delete_user_option( get_current_user_id(), self::DRAFT );
+			if ( get_user_option( self::DRAFT ) !== false ) {
+				wp_send_json_error( 'Could not clear draft.', 409 );
+				return;
+			}
+			wp_send_json_success( [ 'cleared' => true ] );
+			return;
+		}
 		$raw = isset( $_POST['query'] ) && is_string( $_POST['query'] ) ? wp_unslash( $_POST['query'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by the bounded consumer below.
 		if ( strlen( $raw ) > QueryReadConsumerInterface::MAX_REQUEST_BYTES ) {
 			wp_send_json_error( 'Request too large', 413 );
@@ -42,6 +53,10 @@ final readonly class QueryAdminPreview {
 			if ( ! is_array( $request ) || ( $request['source_ref'] ?? '' ) !== WordPressPostsQueryCompiler::SOURCE_REF ) {
 				throw new \InvalidArgumentException();
 			}
+			if ( isset( $request['search'] ) || ! is_array( $request['order_by'] ?? null ) || count( $request['order_by'] ) > 1 || ! is_int( $request['page_size'] ?? null ) || ! is_int( $request['offset'] ?? null ) ) {
+				throw new \InvalidArgumentException();
+			}
+			$draft      = $request;
 			$projection = $request['projection'] ?? null;
 			$filters    = $request['filters'] ?? [];
 			if ( ! is_array( $projection ) || ! array_is_list( $projection ) || $projection === [] || ! is_array( $filters ) || ! array_is_list( $filters ) || count( $filters ) > 1 ) {
@@ -66,6 +81,13 @@ final readonly class QueryAdminPreview {
 			$result                = $this->reader->read( $request, $context );
 			if ( ! ( $result['ok'] ?? false ) ) {
 				throw new \InvalidArgumentException();
+			}
+			if ( $operation === 'save' ) {
+				// Store only the original, validated semantic request. Never store result rows or nonces.
+				update_user_option( get_current_user_id(), self::DRAFT, wp_slash( $draft ) );
+				if ( get_user_option( self::DRAFT ) !== $draft ) {
+					throw new \RuntimeException();
+				}
 			}
 			$rows = [];
 			foreach ( $result['rows'] as $row ) {

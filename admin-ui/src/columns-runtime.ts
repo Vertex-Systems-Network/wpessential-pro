@@ -1933,24 +1933,22 @@ function wirePreview(
 		presentation.append( wrapper, document.createTextNode( ' ' ) );
 		return input;
 	};
-	const fallback = option( 'Empty cell text', 'text' );
-	const suffix = option( 'Text suffix', 'text' );
+	const plain = option( 'Show unformatted values', 'checkbox' );
 	const shorten = option( 'Apply column character limits', 'checkbox' );
-	const ellipsis = option( 'Show ellipsis', 'checkbox' );
-	const tooltip = option( 'Show full text on hover', 'checkbox' );
 	shorten.checked = true;
-	ellipsis.checked = true;
-	tooltip.checked = true;
-	const values = new WeakMap<HTMLElement, { raw: string; limit?: number }>();
+	const values = new WeakMap<HTMLElement, { raw: string; limit: number; layout: JsonObject | undefined }>();
 	const paint = ( node: HTMLElement ): void => {
 		const value = values.get( node );
 		if ( ! value ) return;
 		const chars = Array.from( value.raw );
-		const limit = shorten.checked ? value.limit ?? 0 : 0;
+		const layout = value.layout;
+		const limit = shorten.checked && ! plain.checked ? value.limit : 0;
 		const truncated = limit > 0 && Number.isInteger( limit ) && chars.length > limit;
-		const text = truncated ? chars.slice( 0, limit ).join( '' ) + ( ellipsis.checked ? '…' : '' ) : value.raw;
-		node.textContent = value.raw ? text + suffix.value : fallback.value;
-		if ( truncated && tooltip.checked ) node.title = value.raw;
+		const text = truncated ? chars.slice( 0, limit ).join( '' ) + ( layout?.ellipsis !== false ? '…' : '' ) : value.raw;
+		const suffix = typeof layout?.suffix === 'string' ? layout.suffix : '';
+		const fallback = typeof layout?.empty_fallback === 'string' ? layout.empty_fallback : '';
+		node.textContent = plain.checked ? value.raw : value.raw ? text + suffix : fallback;
+		if ( truncated && layout?.tooltip !== false ) node.title = value.raw;
 		else node.removeAttribute( 'title' );
 	};
 	presentation.addEventListener( 'input', () => {
@@ -2246,7 +2244,7 @@ function wirePreview(
 				const fullText = row[ column.key ] ?? '';
 				const maxCharacters = authoredSource?.layout?.max_characters;
 				display.dataset.wpePreviewValue = '';
-				values.set( display, { raw: fullText, limit: typeof maxCharacters === 'number' ? maxCharacters : 0 } );
+				values.set( display, { raw: fullText, layout: authoredSource?.layout, limit: typeof maxCharacters === 'number' ? maxCharacters : 0 } );
 				paint( display );
 				cell.append( display );
 

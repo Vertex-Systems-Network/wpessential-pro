@@ -36,6 +36,10 @@ type ColumnLayoutDraft = {
 	min_width: string;
 	max_width: string;
 	max_characters: string;
+	empty_fallback: string;
+	suffix: string;
+	ellipsis: boolean;
+	tooltip: boolean;
 	alignment: string;
 	responsive_priority: string;
 	sticky: boolean;
@@ -66,6 +70,10 @@ function defaultColumnLayout(): ColumnLayoutDraft {
 		min_width: '',
 		max_width: '',
 		max_characters: '',
+		empty_fallback: '',
+		suffix: '',
+		ellipsis: true,
+		tooltip: true,
 		alignment: 'left',
 		responsive_priority: '50',
 		sticky: false,
@@ -764,12 +772,27 @@ function columnLayoutControls( column: DraftColumn ): HTMLDetailsElement {
 		),
 		checkControl( id( 'sticky' ), 'Keep this column visible while scrolling sideways', column.layout.sticky )
 	);
+	for ( const key of [ 'empty_fallback', 'suffix' ] as const ) {
+		const wrapper = element( 'label', undefined, key === 'suffix' ? 'Text suffix' : 'Empty cell text' );
+		const field = element( 'input' );
+		field.type = 'text';
+		field.id = id( key );
+		field.maxLength = 60;
+		field.value = column.layout[ key ];
+		wrapper.htmlFor = field.id;
+		wrapper.append( field );
+		box.append( wrapper );
+	}
+	box.append(
+		checkControl( id( 'ellipsis' ), 'Show ellipsis for shortened text', column.layout.ellipsis ),
+		checkControl( id( 'tooltip' ), 'Show full text on hover', column.layout.tooltip )
+	);
 	for ( const control of box.querySelectorAll< HTMLInputElement | HTMLSelectElement >( 'input, select' ) ) {
 		const key = control.id.replace( 'wpessential-columns-layout-', '' ).replace( `-${ column.id }`, '' ) as keyof ColumnLayoutDraft;
 		control.dataset.wpessentialColumnsLayout = key;
 		control.addEventListener( 'input', () => {
-			if ( key === 'sticky' ) {
-				column.layout.sticky = ( control as HTMLInputElement ).checked;
+			if ( key === 'sticky' || key === 'ellipsis' || key === 'tooltip' ) {
+				column.layout[ key ] = ( control as HTMLInputElement ).checked;
 			} else {
 				column.layout[ key ] = control.value;
 			}
@@ -823,14 +846,23 @@ export function readColumnLayout( card: HTMLElement ): JsonValue | undefined {
 		layout.alignment === 'left' &&
 		layout.responsive_priority === 50 &&
 		! layout.sticky;
-	return isDefault ? undefined : layout;
+	const text: JsonValue = {};
+	for ( const key of [ 'suffix', 'empty_fallback' ] ) {
+		const value = layoutControl( card, key )?.value;
+		if ( value ) text[ key ] = value;
+	}
+	for ( const key of [ 'ellipsis', 'tooltip' ] ) {
+		const input = layoutControl( card, key );
+		if ( input instanceof HTMLInputElement && ! input.checked ) text[ key ] = false;
+	}
+	return isDefault && ! Object.keys( text ).length ? undefined : { ...layout, ...text };
 }
 
 /** Puts a saved column layout into the card controls (and its draft, through the input events). */
 export function writeColumnLayout( card: HTMLElement, layout: JsonValue | undefined ): void {
 	const values = layout ?? {};
 	for (
-		const key of [ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority' ]
+		const key of [ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority', 'empty_fallback', 'suffix' ]
 	) {
 		const control = layoutControl( card, key );
 		const value = values[ key ];
@@ -844,6 +876,13 @@ export function writeColumnLayout( card: HTMLElement, layout: JsonValue | undefi
 					? '50'
 					: '';
 			control.dispatchEvent( new Event( 'input' ) );
+		}
+	}
+	for ( const key of [ 'ellipsis', 'tooltip' ] ) {
+		const input = layoutControl( card, key );
+		if ( input instanceof HTMLInputElement ) {
+			input.checked = values[ key ] !== false;
+			input.dispatchEvent( new Event( 'input' ) );
 		}
 	}
 	const sticky = layoutControl( card, 'sticky' );

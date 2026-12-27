@@ -240,6 +240,12 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
       'wpessential-columns-view-name': name, 'wpessential-columns-target': 'post', 'wpessential-columns-saved-view': null,
       'wpessential-columns-assign-users': '1', 'wpessential-columns-assign-roles': 'administrator',
     });
+    const card = root.locator('details.wpessential-columns__layout').first();
+    await card.evaluate(node => { node.open = true; });
+    await card.getByLabel('Empty cell text').fill('No data');
+    await card.getByLabel('Text suffix').fill(' kg');
+    await card.getByLabel('Show ellipsis for shortened text').uncheck();
+    await card.getByLabel('Show full text on hover').uncheck();
     entered = await snapshot(root.locator('form.wpessential-columns__form'));
     await page.getByRole('button', { name: 'Save Column Set' }).click();
     await expect(root.getByText('Saving revisioned Column Set definition…')).toBeHidden({ timeout: 30_000 });
@@ -255,6 +261,12 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
     // Column cards get new draft ids when reopened, so compare them in order rather than by id.
     const columns = (values) => Object.entries(values).filter(([key]) => /-\d+$/.test(key)).map(([key, value]) => `${key.replace(/-\d+$/, '')}=${value}`);
+    const card = root.locator('details.wpessential-columns__layout').first();
+    await card.evaluate(node => { node.open = true; });
+    await expect(card.getByLabel('Empty cell text')).toHaveValue('No data');
+    await expect(card.getByLabel('Text suffix')).toHaveValue(' kg');
+    await expect(card.getByLabel('Show ellipsis for shortened text')).not.toBeChecked();
+    await expect(card.getByLabel('Show full text on hover')).not.toBeChecked();
     const reopened = await snapshot(root.locator('form.wpessential-columns__form'));
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
@@ -296,6 +308,13 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save query JSON' }).click()]);
     expect(download.suggestedFilename()).toBe('query-draft.json');
     await page.locator('#wpessential-query-page-size').fill('3');
+    await page.getByRole('button', { name: 'Save my query' }).click();
+    await expect(page.locator('#wpessential-query-status')).toContainText('Saved for this account.');
+    await openAdmin(page, 'wpessential-query');
+    await expect(page.locator('#wpessential-query-page-size')).toHaveValue('3');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Remove saved query' }).click();
+    await expect(page.locator('#wpessential-query-status')).toHaveText('Saved query removed.');
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#wpessential-query-file').setInputFiles(await download.path());
     await expect(page.locator('#wpessential-query-page-size')).toHaveValue('20');

@@ -25,7 +25,7 @@ type QuerySource = {
 	supportsRelations: boolean;
 };
 type QueryBootstrap = {
-	preview?: { url: string; nonce: string };
+	preview?: { url: string; nonce: string; draft?: unknown };
 	surface: 'query';
 	identity: QueryIdentity;
 	sources: QuerySource[];
@@ -144,7 +144,7 @@ export function parseQueryBootstrap( value: unknown ): QueryBootstrap | null {
 	}
 	const parsed: QueryBootstrap = { surface: 'query', identity, sources: sources as QuerySource[] };
 	if ( isObject( value.preview ) && typeof value.preview.url === 'string' && typeof value.preview.nonce === 'string' ) {
-		parsed.preview = { url: value.preview.url, nonce: value.preview.nonce };
+		parsed.preview = { url: value.preview.url, nonce: value.preview.nonce, draft: value.preview.draft };
 	}
 	return parsed;
 }
@@ -498,6 +498,12 @@ export function mountQueryScaffold(
 	);
 	execute.type = 'button';
 	execute.disabled = ! bootstrap.preview;
+	const save = element( 'button', 'button', 'Save my query' );
+	const clear = element( 'button', 'button', 'Remove saved query' );
+	save.type = 'button';
+	clear.type = 'button';
+	save.hidden = ! bootstrap.preview;
+	clear.hidden = ! isObject( bootstrap.preview?.draft );
 	const download = element( 'button', 'button', 'Save query JSON' );
 	download.type = 'button';
 	const upload = element( 'input' );
@@ -522,12 +528,12 @@ export function mountQueryScaffold(
 		status,
 		preview,
 		execute,
-		executeHelp, download, uploadLabel, upload, output
+		executeHelp, save, clear, download, uploadLabel, upload, output
 	);
 	root.replaceChildren( title, description, form );
 	const api = coreBuilder();
 	if ( api ) {
-		mountNativeWorkspace( api, form, 'query', 'Query structure', [ execute, executeHelp, download, uploadLabel, upload ] );
+		mountNativeWorkspace( api, form, 'query', 'Query structure', [ execute, executeHelp, save, clear, download, uploadLabel, upload ] );
 		const heading = form.querySelector( '#wpessential-query-card-publishing' );
 		if ( heading ) heading.textContent = 'Execution';
 		const activity = form.querySelector<HTMLElement>( '[data-wpe-builder-card="activity"]' );
@@ -604,7 +610,7 @@ export function mountQueryScaffold(
 		generation++;
 		output.hidden = true;
 		output.textContent = '';
-		execute.disabled = ! bootstrap.preview;
+		execute.disabled = ! bootstrap.preview || save.disabled;
 		const result = buildQueryAstPreview( bootstrap, state );
 		if ( result.ast === null ) {
 			preview.textContent = '';
@@ -657,7 +663,7 @@ export function mountQueryScaffold(
 			status.textContent = 'Invalid query file. Your draft is unchanged.';
 		}
 	} );
-	execute.addEventListener( 'click', async () => {
+	const run = async ( operation: 'preview' | 'save' ): Promise<void> => {
 		const route = bootstrap.preview;
 		const result = buildQueryAstPreview( bootstrap, state );
 		if ( ! route || ! result.ast ) { renderPreview(); return; }
@@ -668,24 +674,53 @@ export function mountQueryScaffold(
 			order_by: result.ast.order_by, page_size: state.pageSize, offset: state.offset,
 		};
 		const ticket = ++generation;
+		save.disabled = true;
+		clear.disabled = true;
 		execute.disabled = true;
 		output.hidden = true;
 		status.textContent = 'Loading preview…';
 		try {
 			const response = await fetch( route.url, {
 				method: 'POST', mode: 'same-origin', credentials: 'same-origin',
-				body: new URLSearchParams( { action: 'wpessential_query_preview', _wpnonce: route.nonce, query: JSON.stringify( request ) } ),
+				body: new URLSearchParams( { action: 'wpessential_query_preview', operation, _wpnonce: route.nonce, query: JSON.stringify( request ) } ),
 			} );
 			const payload = await response.json();
 			if ( ticket !== generation ) return;
 			if ( ! response.ok || payload?.success !== true || ! Array.isArray( payload.data?.rows ) ) throw new Error();
 			output.textContent = JSON.stringify( payload.data.rows, null, 2 );
 			output.hidden = false;
-			status.textContent = 'Published posts returned: ' + payload.data.rows.length;
+			if ( operation === 'save' ) clear.hidden = false;
+			status.textContent = ( operation === 'save' ? 'Saved for this account. ' : '' ) + 'Published posts returned: ' + payload.data.rows.length;
 		} catch {
 			if ( ticket === generation ) status.textContent = 'Preview unavailable. Check the query, permissions and session.';
 		} finally {
-			if ( ticket === generation ) execute.disabled = false;
+			execute.disabled = false;
+			save.disabled = false;
+			clear.disabled = false;
+		}
+	};
+	execute.addEventListener( 'click', () => void run( 'preview' ) );
+	save.addEventListener( 'click', () => {
+		if ( clear.hidden || window.confirm( 'Replace your saved query on this site?' ) ) void run( 'save' );
+	} );
+	clear.addEventListener( 'click', async () => {
+		const route = bootstrap.preview;
+		if ( ! route || ! window.confirm( 'Remove your saved query? Current editor values will remain.' ) ) return;
+		clear.disabled = true;
+		save.disabled = true;
+		execute.disabled = true;
+		try {
+			const response = await fetch( route.url, { method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+				body: new URLSearchParams( { action: 'wpessential_query_preview', operation: 'clear', _wpnonce: route.nonce } ) } );
+			if ( ! response.ok || ( await response.json() )?.data?.cleared !== true ) throw new Error();
+			clear.hidden = true;
+			status.textContent = 'Saved query removed.';
+		} catch {
+			status.textContent = 'Could not remove your saved query.';
+		} finally {
+			clear.disabled = false;
+			save.disabled = false;
+			execute.disabled = false;
 		}
 	} );
 
@@ -748,6 +783,22 @@ export function mountQueryScaffold(
 		renderPreview();
 	} );
 
+	const saved = bootstrap.preview?.draft;
+	if ( isObject( saved ) && saved.source_ref === state.sourceRef && Array.isArray( saved.projection )
+		&& saved.projection.every( ref => typeof ref === 'string' ) && typeof saved.page_size === 'number' && typeof saved.offset === 'number' ) {
+		const filter = Array.isArray( saved.filters ) ? saved.filters[ 0 ] : null;
+		const order = Array.isArray( saved.order_by ) ? saved.order_by[ 0 ] : null;
+		const candidate: QueryDraftState = {
+			...state, projection: saved.projection, pageSize: saved.page_size, offset: saved.offset,
+			filterField: String( filter?.field_ref ?? '' ), filterOperator: String( filter?.operator ?? '' ),
+			filterValue: Array.isArray( filter?.value ) ? filter.value.join( ',' ) : String( filter?.value ?? '' ),
+			orderField: String( order?.field_ref ?? '' ), orderDirection: order?.direction === 'desc' ? 'desc' : 'asc',
+		};
+		if ( buildQueryAstPreview( bootstrap, candidate ).ast ) {
+			Object.assign( state, candidate );
+			filterValue.value = state.filterValue;
+		}
+	}
 	renderSourceControls();
 	renderPreview();
 	root.dataset.wpessentialEnhanced = 'ready';

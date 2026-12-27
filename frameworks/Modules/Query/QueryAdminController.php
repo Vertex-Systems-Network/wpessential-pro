@@ -91,6 +91,7 @@ final class QueryAdminController {
 			$bootstrap['preview'] = [
 				'url'   => admin_url( 'admin-post.php' ),
 				'nonce' => wp_create_nonce( QueryAdminPreview::ACTION ),
+				'draft' => get_user_option( QueryAdminPreview::DRAFT ),
 			];
 		}
 		$json      = function_exists( 'wp_json_encode' )
