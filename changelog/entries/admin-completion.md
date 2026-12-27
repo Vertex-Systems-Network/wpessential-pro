@@ -8,3 +8,4 @@
 - Run the paired admin audit against the Free revision with the corrected accessibility stylesheet assertions.
 - Publish validated site text widgets and return them to draft. Add the unassigned WPE Draft Author role lifecycle with native capability checks. Verify both on WordPress and pin Free's full-page WCAG checks.
 - Replay migrations 220 and 221 against populated MySQL and MariaDB stores after a simulated marker interruption and check row preservation and an empty restart. Show the literal widget text before publication.
+- Review and append basic field identities from ACF, Secure Custom Fields, Meta Box, JetEngine and Redux JSON. Reject unsupported types and collisions before changing the draft. Exercise publication and post value persistence with an imported field.

@@ -9,15 +9,19 @@ All 634 historical Pro candidates were matched to versioned Free source projecti
 
 Source locations are Free config/product/option-contracts/{fields,columns}.json and config/product/option-contract-projections/relations/*.json. Fields aliases refer to fields-settings.ts, fields.ts and visibility.ts. Column controls are in columns.ts and columns-runtime.ts. See RelationRuntimePolicySupport for the publication restrictions.
 
+## Import field structure
+
+In a field group choose **Import field structure**, select the source and paste a JSON array or group with a fields array. ACF and Secure Custom Fields use name/label, Meta Box uses id/name, JetEngine uses name/title and Redux uses id/title. Supply type text, textarea, number, email, url or color. The color_picker alias maps to color. Review the keys and append to the draft. The normal validation and save actions still apply. The import transfers no values, location rules, default values, provider callbacks or access settings. Unsupported types or duplicate keys stop the entire batch.
+
 ## fields (500)
 
 | Historical ID | Contract classification | Canonical IDs | Control or boundary |
 |---|---|---|---|
-| fields.compat_acf_import | AUTHORED_ATOMIC | fields.compat_acf_import | Provider import and mapping required |
-| fields.compat_scf_import | AUTHORED_ATOMIC | fields.compat_scf_import | Provider import and mapping required |
-| fields.compat_metabox_import | AUTHORED_ATOMIC | fields.compat_metabox_import | Provider import and mapping required |
-| fields.compat_jetengine_import | AUTHORED_ATOMIC | fields.compat_jetengine_import | Provider import and mapping required |
-| fields.compat_redux_import | AUTHORED_ATOMIC | fields.compat_redux_import | Provider import and mapping required |
+| fields.compat_acf_import | AUTHORED_ATOMIC | fields.compat_acf_import | Basic JSON structure import, review required for provider settings |
+| fields.compat_scf_import | AUTHORED_ATOMIC | fields.compat_scf_import | Basic JSON structure import, review required for provider settings |
+| fields.compat_metabox_import | AUTHORED_ATOMIC | fields.compat_metabox_import | Basic JSON structure import, review required for provider settings |
+| fields.compat_jetengine_import | AUTHORED_ATOMIC | fields.compat_jetengine_import | Basic JSON structure import, review required for provider settings |
+| fields.compat_redux_import | AUTHORED_ATOMIC | fields.compat_redux_import | Basic JSON structure import, review required for provider settings |
 | fields.exceed_schema_diff | WPE_EXCEED | fields.exceed_schema_diff | Field changes by identity |
 | fields.exceed_usage_graph | WPE_EXCEED | fields.exceed_usage_graph | Field Usage & Dependency Graph |
 | fields.exceed_storage_preview | WPE_EXCEED | fields.exceed_storage_preview | Draft storage keys |
@@ -76,26 +80,26 @@ Source locations are Free config/product/option-contracts/{fields,columns}.json 
 | fields.behavior.value_raw | AUTHORED_ATOMIC | fields.behavior.value_raw | Runtime review required for Raw Stored Value |
 | fields.behavior.value_formatted | EFFECTIVE_OR_DIAGNOSTIC | fields.field.format_value | Format Value on Read |
 | fields.behavior.value_escape | EFFECTIVE_OR_DIAGNOSTIC | fields.field.escape_html | Escape HTML on Output |
-| fields.compat.pods_import | AUTHORED_ATOMIC | fields.compat.pods_import | Provider import and mapping required |
-| fields.compat.cmb2_import | AUTHORED_ATOMIC | fields.compat.cmb2_import | Provider import and mapping required |
-| fields.compat.carbon_fields_import | AUTHORED_ATOMIC | fields.compat.carbon_fields_import | Provider import and mapping required |
-| fields.compat.fieldmanager_import | AUTHORED_ATOMIC | fields.compat.fieldmanager_import | Provider import and mapping required |
-| fields.compat.smart_custom_fields_import | AUTHORED_ATOMIC | fields.compat.smart_custom_fields_import | Provider import and mapping required |
-| fields.compat.wck_import | AUTHORED_ATOMIC | fields.compat.wck_import | Provider import and mapping required |
-| fields.compat.cfs_atshift_import | AUTHORED_ATOMIC | fields.compat.cfs_atshift_import | Provider import and mapping required |
-| fields.compat.modern_fields_import | AUTHORED_ATOMIC | fields.compat.modern_fields_import | Provider import and mapping required |
-| fields.compat.codeideal_open_fields_import | AUTHORED_ATOMIC | fields.compat.codeideal_open_fields_import | Provider import and mapping required |
-| fields.compat.native_custom_fields_import | AUTHORED_ATOMIC | fields.compat.native_custom_fields_import | Provider import and mapping required |
-| fields.compat.onemeta_import | AUTHORED_ATOMIC | fields.compat.onemeta_import | Provider import and mapping required |
-| fields.compat.ozy_custom_fields_import | AUTHORED_ATOMIC | fields.compat.ozy_custom_fields_import | Provider import and mapping required |
-| fields.compat.fieldforge_import | AUTHORED_ATOMIC | fields.compat.fieldforge_import | Provider import and mapping required |
-| fields.compat.acf_extended_import | AUTHORED_ATOMIC | fields.compat.acf_extended_import | Provider import and mapping required |
-| fields.compat.massoftind_import | AUTHORED_ATOMIC | fields.compat.massoftind_import | Provider import and mapping required |
-| fields.compat.cptify_import | AUTHORED_ATOMIC | fields.compat.cptify_import | Provider import and mapping required |
-| fields.compat.yaml_custom_fields_import | AUTHORED_ATOMIC | fields.compat.yaml_custom_fields_import | Provider import and mapping required |
-| fields.compat.piklist_import | AUTHORED_ATOMIC | fields.compat.piklist_import | Provider import and mapping required |
-| fields.compat.toolset_types_import | AUTHORED_ATOMIC | fields.compat.toolset_types_import | Provider import and mapping required |
-| fields.compat.acpt_import | AUTHORED_ATOMIC | fields.compat.acpt_import | Provider import and mapping required |
+| fields.compat.pods_import | AUTHORED_ATOMIC | fields.compat.pods_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.cmb2_import | AUTHORED_ATOMIC | fields.compat.cmb2_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.carbon_fields_import | AUTHORED_ATOMIC | fields.compat.carbon_fields_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.fieldmanager_import | AUTHORED_ATOMIC | fields.compat.fieldmanager_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.smart_custom_fields_import | AUTHORED_ATOMIC | fields.compat.smart_custom_fields_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.wck_import | AUTHORED_ATOMIC | fields.compat.wck_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.cfs_atshift_import | AUTHORED_ATOMIC | fields.compat.cfs_atshift_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.modern_fields_import | AUTHORED_ATOMIC | fields.compat.modern_fields_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.codeideal_open_fields_import | AUTHORED_ATOMIC | fields.compat.codeideal_open_fields_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.native_custom_fields_import | AUTHORED_ATOMIC | fields.compat.native_custom_fields_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.onemeta_import | AUTHORED_ATOMIC | fields.compat.onemeta_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.ozy_custom_fields_import | AUTHORED_ATOMIC | fields.compat.ozy_custom_fields_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.fieldforge_import | AUTHORED_ATOMIC | fields.compat.fieldforge_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.acf_extended_import | AUTHORED_ATOMIC | fields.compat.acf_extended_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.massoftind_import | AUTHORED_ATOMIC | fields.compat.massoftind_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.cptify_import | AUTHORED_ATOMIC | fields.compat.cptify_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.yaml_custom_fields_import | AUTHORED_ATOMIC | fields.compat.yaml_custom_fields_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.piklist_import | AUTHORED_ATOMIC | fields.compat.piklist_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.toolset_types_import | AUTHORED_ATOMIC | fields.compat.toolset_types_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.acpt_import | AUTHORED_ATOMIC | fields.compat.acpt_import | Basic JSON structure import, review required for provider settings |
 | fields.compat.api_aliases | WPE_EXCEED | fields.compat.api_aliases | Preserve Known Template API Aliases During Migration |
 | fields.compat.mapping_preview | WPE_EXCEED | fields.compat.mapping_preview | Source-to-WPE Field Mapping Preview |
 | fields.compat.value_migration | WPE_EXCEED | fields.compat.value_migration | Field Value Migration |
@@ -159,7 +163,7 @@ Source locations are Free config/product/option-contracts/{fields,columns}.json 
 | fields.longtail.block_binding_get_values_provider | COMPATIBILITY_PROVIDER_MAPPING | fields.longtail.block_binding_get_values_provider | Editor Get-values Provider |
 | fields.longtail.block_binding_set_values_provider | COMPATIBILITY_PROVIDER_MAPPING | fields.longtail.block_binding_set_values_provider | Editor Set-values Provider |
 | fields.longtail.block_binding_can_edit_provider | COMPATIBILITY_PROVIDER_MAPPING | fields.longtail.block_binding_can_edit_provider | Editor Binding Edit-authorization Provider |
-| fields.longtail.block_binding_attribute_compatibility | AUTHORED_ATOMIC | fields.longtail.block_binding_attribute_compatibility | Provider import and mapping required |
+| fields.longtail.block_binding_attribute_compatibility | AUTHORED_ATOMIC | fields.longtail.block_binding_attribute_compatibility | Basic JSON structure import, review required for provider settings |
 | fields.longtail.block_binding_protected_key_restriction | AUTHORED_ATOMIC | fields.longtail.block_binding_protected_key_restriction | Runtime review required for Protected Meta Key Restriction |
 | fields.longtail.block_binding_rest_registration_requirement | AUTHORED_ATOMIC | fields.longtail.block_binding_rest_registration_requirement | Runtime review required for REST-visible Meta Registration Requirement |
 | fields.longtail.graphql_group_show | AUTHORED_ATOMIC | fields.longtail.graphql_group_show | Runtime review required for Expose Field Group to GraphQL |

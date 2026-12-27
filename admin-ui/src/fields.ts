@@ -669,6 +669,28 @@ async function openValues( config: NonNullable< Bootstrap[ 'values' ] >, group: 
 	}
 }
 
+// Import schema identities only. Provider callbacks, HTML, values, permissions,
+// conditional logic and storage settings must never become executable input.
+export function mapProviderFields( raw: unknown, provider: string ): JsonObject[] {
+	const group: unknown = Array.isArray( raw ) && raw.length === 1 && isObject( raw[ 0 ] ) && Array.isArray( raw[ 0 ].fields ) ? raw[ 0 ] : raw;
+	const items: unknown = isObject( group ) ? group.fields : group;
+	if ( ! Array.isArray( items ) || ! items.length || items.length > 50 ) throw new Error( 'Choose one group with 1–50 fields.' );
+	const names = new Set< string >();
+	return items.map( ( item: unknown ): JsonObject => {
+		if ( ! isObject( item ) ) throw new Error( 'Invalid field record.' );
+		const acf = provider === 'acf' || provider === 'scf';
+		const jet = provider === 'jetengine';
+		const key = stringValue( item, acf || jet ? 'name' : 'id' );
+		const label = stringValue( item, provider === 'metabox' ? 'name' : provider === 'redux' || jet ? 'title' : 'label' ).trim();
+		const source = stringValue( item, 'type' );
+		const type = source === 'color_picker' ? 'color' : source;
+		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
+		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'color' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
+		names.add( key );
+		return { uuid: null, key, label, type, settings: {}, show_in_rest: false, rest_schema: 'auto' };
+	} );
+}
+
 function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	let definitions = [ ...bootstrap.definitions ];
 	let fields: JsonObject[] = [];
@@ -727,7 +749,74 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 		builderForm.addEventListener( 'wpe:builder-loaded', refresh );
 		const rows = document.getElementById( 'wpessential-fields-rows' );
 		if ( rows ) {
-			rows.before( review );
+			const launch = document.createElement( 'button' );
+			launch.type = 'button';
+			launch.className = 'button';
+			launch.textContent = 'Import field structure';
+			launch.addEventListener( 'click', () => {
+				if ( busy ) return;
+				const dialog = document.createElement( 'dialog' );
+				dialog.setAttribute( 'aria-label', 'Import field structure' );
+				const intro = document.createElement( 'p' );
+				intro.textContent = 'Paste a JSON field list or one group. Only keys, labels and basic types transfer. Reconfigure settings before publishing. No values or callbacks are imported.';
+				const provider = document.createElement( 'select' );
+				provider.setAttribute( 'aria-label', 'Source plugin' );
+				for ( const [ id, label ] of Object.entries( { acf: 'ACF', scf: 'Secure Custom Fields', metabox: 'Meta Box', jetengine: 'JetEngine', redux: 'Redux' } ) ) provider.add( new Option( label, id ) );
+				const source = document.createElement( 'textarea' );
+				source.setAttribute( 'aria-label', 'Field JSON' );
+				source.className = 'large-text';
+				source.rows = 8;
+				source.maxLength = 65536;
+				const status = document.createElement( 'pre' );
+				status.setAttribute( 'role', 'status' );
+				const apply = document.createElement( 'button' );
+				apply.type = 'button';
+				apply.className = 'button button-primary';
+				apply.textContent = 'Append reviewed fields';
+				const cancel = document.createElement( 'button' );
+				cancel.type = 'button';
+				cancel.textContent = 'Cancel';
+				cancel.className = 'button';
+				cancel.onclick = () => dialog.close();
+				const parse = (): JsonObject[] => {
+					if ( ! source.value.trim() ) return [];
+					const candidates = mapProviderFields( JSON.parse( source.value ), provider.value );
+					for ( const item of candidates ) {
+						if ( ! types.get( stringValue( item, 'type' ) )?.admin_available || fields.some( field => field.key === item.key ) ) throw new Error( 'Unavailable type or existing key: ' + stringValue( item, 'key' ) );
+					}
+					return candidates;
+				};
+				const update = (): JsonObject[] => {
+					apply.disabled = true;
+					try {
+						const candidates = parse();
+						status.textContent = candidates.map( item => [ item.key, item.label, item.type ].join( ' · ' ) ).join( '\n' );
+						apply.disabled = ! candidates.length || busy;
+						return candidates;
+					} catch ( error ) {
+						status.textContent = error instanceof Error ? error.message : 'Invalid JSON';
+						return [];
+					}
+				};
+				source.oninput = update;
+				provider.onchange = update;
+				apply.onclick = () => {
+					const additions = update();
+					if ( busy || ! additions.length ) return;
+					fields.push( ...additions );
+					renderFields( fields, types );
+					clearValidation();
+					dialog.close();
+					builderForm.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+				};
+				dialog.append( intro, provider, source, status, apply, cancel );
+				dialog.onclose = () => dialog.remove();
+				document.body.append( dialog );
+				update();
+				dialog.showModal();
+				source.focus();
+			} );
+			rows.before( launch, review );
 			new MutationObserver( refresh ).observe( rows, { childList: true } );
 		}
 	}

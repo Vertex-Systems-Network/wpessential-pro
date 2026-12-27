@@ -141,10 +141,28 @@ test('Custom Fields: published group shows on the post editor and stores values'
     await openAdmin(page, 'wpessential-fields&view=edit');
     await page.locator('#wpessential-fields-group-key').fill(key);
     await page.locator('#wpessential-fields-group-title').fill('E2E box');
-    await page.locator('#wpessential-fields-add-type').selectOption('text');
-    await page.getByRole('button', { name: 'Add field' }).click();
-    await root.locator('input[type=text]:not([id])').nth(0).fill('E2E subtitle');
-    await root.locator('input[type=text]:not([id])').nth(1).fill(`e2e_subtitle_${RUN}`);
+    await page.getByRole('button', { name: 'Import field structure' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import field structure' });
+    const source = dialog.getByLabel('Field JSON');
+    const append = dialog.getByRole('button', { name: 'Append reviewed fields' });
+    const entry = { name: 'e2e_subtitle_' + RUN, label: 'E2E subtitle', type: 'text' };
+    for (const [provider, record] of [
+      ['metabox', { id: entry.name, name: entry.label, type: 'text' }],
+      ['redux', { id: entry.name, title: entry.label, type: 'text' }],
+      ['jetengine', { name: entry.name, title: entry.label, type: 'text' }],
+      ['scf', entry], ['acf', entry]
+    ]) {
+      await dialog.getByLabel('Source plugin').selectOption(provider);
+      await source.fill(JSON.stringify([record]));
+      await expect(dialog.getByRole('status')).toContainText(entry.name + ' · E2E subtitle · text');
+    }
+    await source.fill(JSON.stringify([entry, { ...entry, name: 'bad_type', type: 'callback' }]));
+    await expect(append).toBeDisabled();
+    await source.fill(JSON.stringify([entry, entry]));
+    await expect(append).toBeDisabled();
+    await source.fill(JSON.stringify([{ fields: [entry] }]));
+    await expect(dialog.getByRole('status')).toContainText(entry.name);
+    await append.click();
     const review = root.getByText('Review field changes and storage keys', { exact: true });
     await review.click();
     await expect(review.locator('..')).toContainText('e2e_subtitle_' + RUN);
