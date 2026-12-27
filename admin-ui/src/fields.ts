@@ -720,8 +720,10 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 		};
 		review.append( summary, output );
 		review.addEventListener( 'toggle', refresh );
-		builderForm.addEventListener( 'input', refresh );
-		builderForm.addEventListener( 'change', refresh );
+		// Delegated listeners on the screen update the field model after form events bubble.
+		const afterEdit = (): void => queueMicrotask( refresh );
+		builderForm.addEventListener( 'input', afterEdit );
+		builderForm.addEventListener( 'change', afterEdit );
 		builderForm.addEventListener( 'wpe:builder-loaded', refresh );
 		const rows = document.getElementById( 'wpessential-fields-rows' );
 		if ( rows ) {

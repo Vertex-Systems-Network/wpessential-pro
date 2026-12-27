@@ -71,9 +71,15 @@ Export JSON downloads an editor template, without post values or query rows. Use
 
 ## Native admin screens
 
-Relations uses the shared workspace for definition editing and a searchable, sortable listing. Connection changes still use their separate WordPress form. Query uses the same workspace for local AST authoring only. Custom Tables enhances the definition list without changing the review, approval, revalidation or verified backup requirements.
+Relations uses the shared workspace for definition editing and a searchable, sortable listing. Connection changes still use their separate WordPress form. Query supports JSON file save and load plus an authenticated preview of readable published posts. Type and status are fixed for preview. Custom Tables enhances the definition list without changing the review, approval, revalidation or verified backup requirements.
 
 Call mountNativeWorkspace with the existing form and action nodes. Call mountNativeList after inserting a populated table, passing stable keys in header order. Leave empty states and older installations without builderV1 on their native paths. Reverting these presentation adapters requires no data conversion.
+
+## Admin workflows in #50
+
+Open the enabled module in Free #1760 or use its submenu. Dynamic Listings saves a personal date order, date visibility and page size on the current site. Roles shows explicit allow, deny and absent values, without changing grants. Dashboard Widgets creates inactive text drafts with a trusted component. Custom Tables links to the existing definition builder. Saving a definition does not execute database changes.
+
+Query JSON stays with its owner. Only open trusted drafts. File loading validates the shape and asks before replacing local edits. Preview uses the canonical Query consumer, a nonce, current-site permissions and individual post checks. No public endpoint or automatic publication is introduced.
 
 ## Admin option review
 

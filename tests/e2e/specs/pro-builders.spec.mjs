@@ -145,6 +145,10 @@ test('Custom Fields: published group shows on the post editor and stores values'
     await page.getByRole('button', { name: 'Add field' }).click();
     await root.locator('input[type=text]:not([id])').nth(0).fill('E2E subtitle');
     await root.locator('input[type=text]:not([id])').nth(1).fill(`e2e_subtitle_${RUN}`);
+    const review = root.getByText('Review field changes and storage keys', { exact: true });
+    await review.click();
+    await expect(review.locator('..')).toContainText('e2e_subtitle_' + RUN);
+    await review.click();
     await page.locator('#wpessential-fields-show-rest').check();
     await root.getByText('Field settings').first().click();
     await page.locator('#wpessential-fields-0-rest').check();
@@ -390,4 +394,53 @@ test('Pro elements: blocks and Elementor widgets are registered', async ({ page,
     const out = wp(`eval 'echo implode(",", array_filter(array_keys(\\Elementor\\Plugin::instance()->widgets_manager->get_widget_types()), fn($n) => str_contains($n, "wpe")));'`);
     expect(out.trim().length).toBeGreaterThan(0);
   });
+});
+
+test('Standalone Pro screens use the active site and current user', async ({ page, audit }) => {
+  const screens = [
+    ['roles', 'Inspect impact'], ['listings', 'Save my listing and preview'], ['dashboard-widgets', 'Create draft'],
+  ];
+  for (const [id, button] of screens) {
+    await audit(id, 'open and exercise ' + id, async () => {
+      const settings = 'wpessential-module-' + id;
+      await openAdmin(page, settings);
+      const toggle = page.locator('.wpe-ui-module-head__actions .wpe-ui-toggle[role="switch"]');
+      const active = await toggle.getAttribute('aria-checked') === 'true';
+      if (!active) {
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-checked', 'true');
+      }
+      try {
+        await openAdmin(page, 'wpessential-' + id);
+        const action = page.getByRole('button', { name: button, exact: true });
+        await expect(action).toBeVisible();
+        if (id === 'roles') {
+          await page.locator('select[name="wpe_cap"]').selectOption('edit_posts');
+          await action.click();
+          await expect(page.getByRole('heading', {name: 'edit_posts', exact: true})).toBeVisible();
+          await expect(page.locator('#wpbody-content table tbody tr').first()).toBeVisible();
+        } else if (id === 'listings') {
+          await page.locator('input[name="size"]').fill('4');
+          await action.click();
+          await expect(page.getByText('Saved for your account on this site.')).toBeVisible();
+          await openAdmin(page, 'wpessential-listings');
+          await expect(page.locator('input[name="size"]')).toHaveValue('4');
+        } else {
+          await page.locator('input[name="key"]').fill('notes-' + RUN);
+          await page.locator('input[name="title"]').fill('Notes ' + RUN);
+          await page.locator('textarea[name="content"]').fill('Test reminder');
+          await action.click();
+          await expect(page.getByText('Saved an inactive dashboard widget draft.')).toBeVisible();
+          await openAdmin(page, 'wpessential-dashboard-widgets');
+          await expect(page.getByText('Notes ' + RUN + ' · draft')).toBeVisible();
+        }
+      } finally {
+        if (!active) {
+          await openAdmin(page, settings);
+          await toggle.click();
+          await expect(toggle).toHaveAttribute('aria-checked', 'false');
+        }
+      }
+    });
+  }
 });
