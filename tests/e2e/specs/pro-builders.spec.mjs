@@ -285,10 +285,19 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
       await expect(workspace.locator('[data-wpe-builder-card="activity"]')).toBeHidden();
       await test.info().attach('query-workspace', { body: await workspace.screenshot(), contentType: 'image/png' });
     }
+    const run = page.getByRole('button', { name: 'Preview published posts' });
+    await expect(run).toBeEnabled();
+    await run.click();
+    await expect(page.locator('#wpessential-query-status')).toContainText('Published posts returned:');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save query JSON' }).click()]);
+    expect(download.suggestedFilename()).toBe('query-draft.json');
+    await page.locator('#wpessential-query-page-size').fill('3');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#wpessential-query-file').setInputFiles(await download.path());
+    await expect(page.locator('#wpessential-query-page-size')).toHaveValue('20');
     await fillAll(page.locator('#wpessential-query-root'), { 'wpessential-query-filter-value': '1', 'wpessential-query-page-size': '5', 'wpessential-query-offset': '0' });
-    await expect(page.getByRole('button', { name: 'Preview execution unavailable' })).toBeDisabled();
+    await expect(page.getByLabel('Published post results')).toBeHidden();
   });
-  notBuilt('query', 'save / preview execution', 'Screen states execution preview is unavailable in this tranche; no save action exists.');
   await audit('custom-tables', 'screen opens', async () => {
     await openAdmin(page, 'wpessential-custom-tables');
     await expect(body(page)).toContainText('Custom Tables');
@@ -316,7 +325,18 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
       await test.info().attach('custom-tables-filter', { body: await table.screenshot(), contentType: 'image/png' });
     }
   });
-  notBuilt('custom-tables', 'create table definition', 'Screen lists definitions only ("No Custom Tables definitions exist yet"); no create form.');
+  await audit('custom-tables', 'save and reload a definition without running migrations', async () => {
+    await page.getByRole('link', { name: 'New table definition' }).click();
+    const key = 'books_' + RUN;
+    await page.locator('#wpe-table-key').fill(key);
+    await page.locator('#wpe-table-label').fill('Books ' + RUN);
+    await page.getByLabel('New column key').first().fill('book_name');
+    await page.getByRole('button', { name: 'Save table' }).click();
+    await expect(page.locator('#wpe-table-key')).toHaveValue(key);
+    await page.reload();
+    await expect(page.locator('#wpe-table-key')).toHaveJSProperty('readOnly', true);
+    await expect(page.getByText('book_name', { exact: true })).toBeVisible();
+  });
 });
 
 test('Site Kit: every tab saves and reaches the front end', async ({ page, audit, anon }) => {

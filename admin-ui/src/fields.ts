@@ -775,6 +775,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	};
 
 	const edit = ( definition: GroupDefinition ): void => {
+		if ( restored && definition.payload !== restored ) restored = undefined;
 		const id = input( 'wpessential-fields-id' );
 		const revision = input( 'wpessential-fields-revision' );
 		const groupKey = input( 'wpessential-fields-group-key' );

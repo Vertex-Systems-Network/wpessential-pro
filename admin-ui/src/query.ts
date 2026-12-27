@@ -25,6 +25,7 @@ type QuerySource = {
 	supportsRelations: boolean;
 };
 type QueryBootstrap = {
+	preview?: { url: string; nonce: string };
 	surface: 'query';
 	identity: QueryIdentity;
 	sources: QuerySource[];
@@ -141,7 +142,11 @@ export function parseQueryBootstrap( value: unknown ): QueryBootstrap | null {
 	if ( identity === null || sources.some( ( source ) => source === null ) ) {
 		return null;
 	}
-	return { surface: 'query', identity, sources: sources as QuerySource[] };
+	const parsed: QueryBootstrap = { surface: 'query', identity, sources: sources as QuerySource[] };
+	if ( isObject( value.preview ) && typeof value.preview.url === 'string' && typeof value.preview.nonce === 'string' ) {
+		parsed.preview = { url: value.preview.url, nonce: value.preview.nonce };
+	}
+	return parsed;
 }
 
 function normalizeScalar( raw: string, logicalType: string ): unknown | null {
@@ -380,7 +385,7 @@ export function mountQueryScaffold(
 	const description = element(
 		'p',
 		'wpessential-query__description',
-		'Author a bounded Query AST. Server-side validation remains authoritative; execution preview is intentionally unavailable in this tranche.'
+		'Choose fields, filters and ordering. Download your draft or preview authorized published posts.'
 	);
 	const form = element( 'form', 'wpessential-query__form' );
 	form.noValidate = true;
@@ -483,16 +488,28 @@ export function mountQueryScaffold(
 	const executeHelp = element(
 		'p',
 		'description',
-		'Execution preview is disabled until a separately certified admin execution boundary exists.'
+		bootstrap.preview ? 'Only published posts are previewed. Type and status filters are fixed.' : 'This installation does not offer authorized previews.'
 	);
 	executeHelp.id = 'wpessential-query-execute-help';
 	const execute = element(
 		'button',
 		'button button-primary',
-		'Preview execution unavailable'
+		bootstrap.preview ? 'Preview published posts' : 'Preview execution unavailable'
 	);
 	execute.type = 'button';
-	execute.disabled = true;
+	execute.disabled = ! bootstrap.preview;
+	const download = element( 'button', 'button', 'Save query JSON' );
+	download.type = 'button';
+	const upload = element( 'input' );
+	upload.type = 'file';
+	upload.accept = '.json,application/json';
+	upload.id = 'wpessential-query-file';
+	const uploadLabel = labelFor( upload, 'Load saved query' );
+	const output = element( 'pre', 'wpessential-query__preview' );
+	output.hidden = true;
+	output.tabIndex = 0;
+	output.setAttribute( 'aria-label', 'Published post results' );
+	let generation = 0;
 	execute.setAttribute( 'aria-describedby', executeHelp.id );
 
 	form.append(
@@ -505,12 +522,12 @@ export function mountQueryScaffold(
 		status,
 		preview,
 		execute,
-		executeHelp
+		executeHelp, download, uploadLabel, upload, output
 	);
 	root.replaceChildren( title, description, form );
 	const api = coreBuilder();
 	if ( api ) {
-		mountNativeWorkspace( api, form, 'query', 'Query structure', [ execute, executeHelp ] );
+		mountNativeWorkspace( api, form, 'query', 'Query structure', [ execute, executeHelp, download, uploadLabel, upload ] );
 		const heading = form.querySelector( '#wpessential-query-card-publishing' );
 		if ( heading ) heading.textContent = 'Execution';
 		const activity = form.querySelector<HTMLElement>( '[data-wpe-builder-card="activity"]' );
@@ -584,6 +601,10 @@ export function mountQueryScaffold(
 	};
 
 	const renderPreview = (): void => {
+		generation++;
+		output.hidden = true;
+		output.textContent = '';
+		execute.disabled = ! bootstrap.preview;
 		const result = buildQueryAstPreview( bootstrap, state );
 		if ( result.ast === null ) {
 			preview.textContent = '';
@@ -593,9 +614,80 @@ export function mountQueryScaffold(
 		}
 		preview.textContent = JSON.stringify( result.ast, null, 2 );
 		status.textContent =
-			'Draft structure is locally well formed. Server-side Query validation is still required before save or execution.';
+			'Draft structure is locally well formed. Server validation runs on preview.';
 		status.classList.remove( 'wpessential-query__status--error' );
 	};
+
+	download.addEventListener( 'click', () => {
+		const result = buildQueryAstPreview( bootstrap, state );
+		if ( ! result.ast ) { renderPreview(); return; }
+		const data = JSON.stringify( { format: 'wpessential.query', version: 1, state }, null, 2 );
+		const url = URL.createObjectURL( new Blob( [ data ], { type: 'application/json' } ) );
+		const link = element( 'a' );
+		link.href = url;
+		link.download = 'query-draft.json';
+		link.click();
+		window.setTimeout( () => URL.revokeObjectURL( url ), 1000 );
+	} );
+	upload.addEventListener( 'change', async () => {
+		const file = upload.files?.[ 0 ];
+		upload.value = '';
+		if ( ! file ) return;
+		const before = generation;
+		try {
+			if ( file.size > 65536 ) throw new Error();
+			const data: unknown = JSON.parse( await file.text() );
+			if ( ! isObject( data ) || data.format !== 'wpessential.query' || data.version !== 1 || ! isObject( data.state ) ) throw new Error();
+			const draft = data.state;
+			const keys = Object.keys( initialState( bootstrap ) );
+			if ( Object.keys( draft ).length !== keys.length || keys.some( key => ! Object.prototype.hasOwnProperty.call( draft, key ) ) ) throw new Error();
+			if ( typeof draft.sourceRef !== 'string' || ! Array.isArray( draft.projection ) || ! draft.projection.every( ref => typeof ref === 'string' )
+				|| typeof draft.filterField !== 'string' || typeof draft.filterOperator !== 'string' || typeof draft.filterValue !== 'string'
+				|| typeof draft.orderField !== 'string' || ! [ 'asc', 'desc' ].includes( String( draft.orderDirection ) ) || typeof draft.orderDirection !== 'string' ) throw new Error();
+			const candidate = draft as QueryDraftState;
+			const result = buildQueryAstPreview( bootstrap, candidate );
+			if ( ! result.ast || ! Array.isArray( result.ast.projection ) || result.ast.projection.length !== candidate.projection.length ) throw new Error();
+			if ( generation !== before || ! window.confirm( 'Replace the local draft with this query?' ) ) return;
+			Object.assign( state, candidate );
+			sourceSelect.value = state.sourceRef;
+			filterValue.value = state.filterValue;
+			renderSourceControls();
+			renderPreview();
+		} catch {
+			status.textContent = 'Invalid query file. Your draft is unchanged.';
+		}
+	} );
+	execute.addEventListener( 'click', async () => {
+		const route = bootstrap.preview;
+		const result = buildQueryAstPreview( bootstrap, state );
+		if ( ! route || ! result.ast ) { renderPreview(); return; }
+		const filter = result.ast.filter;
+		const request = {
+			contract_version: 1, source_ref: state.sourceRef, projection: result.ast.projection,
+			filters: isObject( filter ) ? [ { field_ref: filter.field_ref, operator: filter.operator, value: filter.values ?? filter.value } ] : [],
+			order_by: result.ast.order_by, page_size: state.pageSize, offset: state.offset,
+		};
+		const ticket = ++generation;
+		execute.disabled = true;
+		output.hidden = true;
+		status.textContent = 'Loading preview…';
+		try {
+			const response = await fetch( route.url, {
+				method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+				body: new URLSearchParams( { action: 'wpessential_query_preview', _wpnonce: route.nonce, query: JSON.stringify( request ) } ),
+			} );
+			const payload = await response.json();
+			if ( ticket !== generation ) return;
+			if ( ! response.ok || payload?.success !== true || ! Array.isArray( payload.data?.rows ) ) throw new Error();
+			output.textContent = JSON.stringify( payload.data.rows, null, 2 );
+			output.hidden = false;
+			status.textContent = 'Published posts returned: ' + payload.data.rows.length;
+		} catch {
+			if ( ticket === generation ) status.textContent = 'Preview unavailable. Check the query, permissions and session.';
+		} finally {
+			if ( ticket === generation ) execute.disabled = false;
+		}
+	} );
 
 	sourceSelect.addEventListener( 'change', () => {
 		state.sourceRef = sourceSelect.value;

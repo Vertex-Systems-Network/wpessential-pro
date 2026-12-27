@@ -100,7 +100,11 @@ final class RolesModule implements ModuleInterface {
 		);
 	}
 
-	public function boot( ServiceRegistryInterface $services ): void {}
+	public function boot( ServiceRegistryInterface $services ): void {
+		if ( function_exists( 'add_action' ) ) {
+			( new RolesAdmin( $services ) )->register();
+		}
+	}
 
 	private function registerAbility(
 		AbilityRegistry $abilities,
