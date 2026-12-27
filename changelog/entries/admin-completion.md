@@ -7,3 +7,4 @@
 - Save, restore and remove one validated query per site and account without retaining post content from results.
 - Run the paired admin audit against the Free revision with the corrected accessibility stylesheet assertions.
 - Publish validated site text widgets and return them to draft. Add the unassigned WPE Draft Author role lifecycle with native capability checks. Verify both on WordPress and pin Free's full-page WCAG checks.
+- Replay migrations 220 and 221 against populated MySQL and MariaDB stores after a simulated marker interruption and check row preservation and an empty restart. Show the literal widget text before publication.

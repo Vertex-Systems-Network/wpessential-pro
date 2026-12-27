@@ -84,6 +84,7 @@ final readonly class DashboardWidgetsAdmin {
 		foreach ( $catalog as $entry ) {
 			echo '<li>' . esc_html( (string) ( $entry['payload']['widget']['title'] ?? $entry['slug'] ) ) . ' · ' . esc_html( $entry['status'] );
 			if ( current_user_can( 'publish_posts' ) && in_array( $entry['status'], [ 'draft', 'published' ], true ) && ( $entry['payload']['widget']['type'] ?? '' ) === 'rich_text' && ( $entry['payload']['widget']['network_dashboard'] ?? true ) === false && ( $entry['payload']['widget']['render_source']['bindings']['content']['source'] ?? '' ) === 'literal' ) {
+				echo '<p>' . esc_html( (string) ( $entry['payload']['widget']['render_source']['bindings']['content']['value'] ?? '' ) ) . '</p>';
 				$status = $entry['status'] === 'draft' ? 'published' : 'draft';
 				echo '<form method="post">';
 				wp_nonce_field( self::PAGE . $entry['id'] . $entry['revision'] . $status );

@@ -242,6 +242,42 @@ ctE2eExpect($runs->get($runId)?->state === MigrationRunState::Applied, 'run must
 $observed = $introspector->observe($desired);
 ctE2eExpect($observed->exists && !$observed->isBlockedByDrift(), 'managed table must exist without drift');
 
+// Simulate a lost completion marker on a populated disposable database.
+// The DDL may have committed before the marker write failed. Replaying it
+// must keep the existing data and leave no further work on a clean boot.
+$readStores = static function () use ($pdo, $stores): array {
+    return array_map(static fn(string $table): array => $pdo->query("SELECT * FROM `{$table}` ORDER BY site_id, run_id")->fetchAll(PDO::FETCH_ASSOC), [$stores[0], $stores[2]]);
+};
+$priorRows = $readStores();
+ctE2eExpect(count($priorRows[0]) > 0, 'replay needs an existing migration run');
+$registry = new \WPEssential\Platform\Database\Migrations\MigrationRegistry();
+$registry->register(new CreateMigrationExecutionConfirmationStoreMigration($database));
+$registry->register(new CreateMigrationRunStoreMigration($database));
+$markers = new class implements \WPEssential\Contracts\MigrationStateStoreInterface {
+    public array $ids = [];
+    private bool $interrupt = true;
+    public function appliedIds(): array { return $this->ids; }
+    public function markApplied(string $id): void {
+        if ($this->interrupt) {
+            $this->interrupt = false;
+            throw new RuntimeException('simulated interruption before migration marker');
+        }
+        $this->ids[] = $id;
+    }
+};
+$runner = new \WPEssential\Platform\Database\Migrations\MigrationRunner($registry, $markers);
+try {
+    $runner->runPending();
+    throw new LogicException('first marker must fail');
+} catch (RuntimeException $error) {
+    ctE2eExpect($error->getMessage() === 'simulated interruption before migration marker', 'only the fake marker may fail');
+}
+ctE2eExpect($markers->appliedIds() === [] && $readStores() === $priorRows, 'interruption must preserve existing stores');
+ctE2eExpect($runner->runPending() === [CreateMigrationRunStoreMigration::ID, CreateMigrationExecutionConfirmationStoreMigration::ID], 'retry must apply 220 then 221');
+ctE2eExpect($runner->runPending() === [] && $readStores() === $priorRows, 'clean restart must be empty and preserve every row');
+ctE2eExpect($runs->get($runId)?->state === MigrationRunState::Applied, 'replayed run must still be readable');
+fwrite(STDOUT, "Migration 220/221 interrupted marker, replay and clean restart PASS\n");
+
 // 5. Once applied, preparing again finds nothing to do.
 $second = $factory->createR1MigrationRunPreparationService($introspector)->prepare($desired, $identity, $capabilities);
 ctE2eExpect(!$second->prepared && $second->reasons === ['plan_empty'], 'an applied schema leaves nothing to prepare');
