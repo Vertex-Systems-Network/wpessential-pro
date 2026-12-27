@@ -6,3 +6,4 @@
 - Persist plain text suffixes, empty values, ellipsis and tooltip preferences per column. Preserve old defaults and map 634 historical IDs to canonical contracts.
 - Save, restore and remove one validated query per site and account without retaining post content from results.
 - Run the paired admin audit against the Free revision with the corrected accessibility stylesheet assertions.
+- Publish validated site text widgets and return them to draft. Add the unassigned WPE Draft Author role lifecycle with native capability checks. Verify both on WordPress and pin Free's full-page WCAG checks.

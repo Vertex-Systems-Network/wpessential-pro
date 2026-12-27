@@ -434,6 +434,14 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
         const action = page.getByRole('button', { name: button, exact: true });
         await expect(action).toBeVisible();
         if (id === 'roles') {
+          for (const name of ['Create reader role', 'Allow draft writing', 'Remove draft writing', 'Delete unused role']) {
+            await page.getByRole('button', { name, exact: true }).click();
+            await expect(page.getByText('Draft author role updated.')).toBeVisible();
+            await openAdmin(page, 'wpessential-roles');
+            const managed = page.locator('#wpbody-content tbody tr').filter({ hasText: 'WPE Draft Author' });
+            if (name === 'Delete unused role') await expect(managed).toHaveCount(0);
+            else await expect(managed).toContainText(name === 'Allow draft writing' ? 'Allow' : 'Absent');
+          }
           await page.locator('select[name="wpe_cap"]').selectOption('edit_posts');
           await action.click();
           await expect(page.getByRole('heading', {name: 'edit_posts', exact: true})).toBeVisible();
@@ -451,7 +459,17 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
           await action.click();
           await expect(page.getByText('Saved an inactive dashboard widget draft.')).toBeVisible();
           await openAdmin(page, 'wpessential-dashboard-widgets');
-          await expect(page.getByText('Notes ' + RUN + ' · draft')).toBeVisible();
+          const row = page.locator('#wpbody-content li').filter({ hasText: 'Notes ' + RUN + ' · ' }).last();
+          await expect(row).toContainText('· draft');
+          await row.getByRole('button', { name: 'Publish widget' }).click();
+          await expect(row).toContainText('· published');
+          await page.goto(BASE + '/wp-admin/index.php');
+          await expect(page.locator('#dashboard-widgets .postbox').filter({ hasText: 'Notes ' + RUN }).first()).toBeAttached();
+          await openAdmin(page, 'wpessential-dashboard-widgets');
+          await row.getByRole('button', { name: 'Return to draft' }).click();
+          await expect(row).toContainText('· draft');
+          await page.goto(BASE + '/wp-admin/index.php');
+          await expect(page.locator('#dashboard-widgets .postbox').filter({ hasText: 'Notes ' + RUN })).toHaveCount(0);
         }
       } finally {
         if (!active) {

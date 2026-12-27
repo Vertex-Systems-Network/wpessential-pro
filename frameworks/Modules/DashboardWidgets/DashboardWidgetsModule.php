@@ -949,6 +949,18 @@ final class DashboardWidgetsModule implements ModuleInterface {
 					),
 					new DashboardWidgetDraft( $repo, $compiler, $catalog ),
 				);
+				$registry->register(
+					new AbilityDescriptor(
+						name: DashboardWidgetDraft::TRANSITION,
+						ownerSurfaceId: DashboardWidgetDefinition::OWNER_SURFACE_ID,
+						capability: self::CAPABILITY,
+						mutates: true,
+						channels: [ ExecutionChannel::Ui ],
+						inputSchema: [ 'type' => 'object' ],
+						outputSchema: [ 'type' => 'object' ],
+					),
+					new DashboardWidgetDraft( $repo, $compiler, $catalog, true ),
+				);
 				( new DashboardWidgetsAdmin( $services ) )->register();
 			}
 		}

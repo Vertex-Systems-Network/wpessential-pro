@@ -102,6 +102,21 @@ final class RolesModule implements ModuleInterface {
 
 	public function boot( ServiceRegistryInterface $services ): void {
 		if ( function_exists( 'add_action' ) ) {
+			$registry = $services->get( 'platform.abilities' );
+			if ( $registry instanceof AbilityRegistry ) {
+				$registry->register(
+					new AbilityDescriptor(
+						name: ManagedAuthorRole::ABILITY,
+						ownerSurfaceId: RolesReadService::OWNER_SURFACE_ID,
+						capability: RolesReadService::CAPABILITY,
+						mutates: true,
+						channels: [ ExecutionChannel::Ui ],
+						inputSchema: [ 'type' => 'object' ],
+						outputSchema: [ 'type' => 'object' ],
+					),
+					new ManagedAuthorRole(),
+				);
+			}
 			( new RolesAdmin( $services ) )->register();
 		}
 	}

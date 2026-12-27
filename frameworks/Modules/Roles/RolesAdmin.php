@@ -54,6 +54,37 @@ final readonly class RolesAdmin {
 		if ( ! $read instanceof RolesReadService ) {
 			throw new \RuntimeException();
 		}
+		if ( isset( $_POST['wpe_role_after'] ) ) {
+			$before = sanitize_key( wp_unslash( (string) ( $_POST['wpe_role_before'] ?? '' ) ) );
+			$after = sanitize_key( wp_unslash( (string) $_POST['wpe_role_after'] ) );
+			check_admin_referer( self::PAGE . $before . $after );
+			$abilities = $this->services->get( 'platform.abilities' );
+			if ( ! $abilities instanceof \WPEssential\Platform\Abilities\AbilityRegistry ) {
+				throw new \RuntimeException();
+			}
+			$abilities->execute( ManagedAuthorRole::ABILITY, compact( 'before', 'after' ), $context );
+			echo '<p role="status">' . esc_html__( 'Draft author role updated.', 'wpessential' ) . '</p>';
+		}
+		$before = ManagedAuthorRole::state();
+		echo '<h2>' . esc_html__( 'WPE Draft Author', 'wpessential' ) . '</h2>';
+		echo '<p>' . esc_html__( 'This site role always grants read access. Writing adds edit_posts only. Assigned, default and externally changed roles are locked. No users are assigned here.', 'wpessential' ) . '</p>';
+		$actions = $before === 'absent' ? [ 'reader' => __( 'Create reader role', 'wpessential' ) ] : [
+			'reader' => __( 'Remove draft writing', 'wpessential' ),
+			'writer' => __( 'Allow draft writing', 'wpessential' ),
+			'absent' => __( 'Delete unused role', 'wpessential' ),
+		];
+		if ( $before === 'locked' ) {
+			echo '<p>' . esc_html__( 'Role editing is locked for this site or role.', 'wpessential' ) . '</p>';
+		} else {
+			foreach ( $actions as $after => $label ) {
+				if ( $after === $before ) {
+					continue;
+				}
+				echo '<form method="post">';
+				wp_nonce_field( self::PAGE . $before . $after );
+				echo '<input type="hidden" name="wpe_role_before" value="' . esc_attr( $before ) . '"><button class="button" name="wpe_role_after" value="' . esc_attr( $after ) . '">' . esc_html( $label ) . '</button></form>';
+			}
+		}
 		$catalog = $read->roleCatalog( $context );
 		$key     = isset( $_GET['wpe_cap'] ) && is_string( $_GET['wpe_cap'] ) ? sanitize_key( wp_unslash( $_GET['wpe_cap'] ) ) : 'edit_posts';
 		echo '<p>' . esc_html__( 'Inspect explicit role grants. Individual permissions can depend on the resource, site and other plugins.', 'wpessential' ) . '</p>';

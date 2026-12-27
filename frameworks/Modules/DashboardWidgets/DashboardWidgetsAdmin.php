@@ -55,7 +55,14 @@ final readonly class DashboardWidgetsAdmin {
 		if ( ! $abilities instanceof AbilityRegistry ) {
 			throw new \RuntimeException();
 		}
-		if ( isset( $_POST['wpe_widget_save'] ) ) {
+		if ( isset( $_POST['widget_transition'] ) ) {
+			$id = sanitize_key( wp_unslash( (string) ( $_POST['widget_id'] ?? '' ) ) );
+			$revision = absint( $_POST['widget_revision'] ?? 0 );
+			$status = sanitize_key( wp_unslash( (string) $_POST['widget_transition'] ) );
+			check_admin_referer( self::PAGE . $id . $revision . $status );
+			$abilities->execute( DashboardWidgetDraft::TRANSITION, compact( 'id', 'revision', 'status' ), $context );
+			echo '<p role="status">' . esc_html__( 'Widget status updated.', 'wpessential' ) . '</p>';
+		} elseif ( isset( $_POST['wpe_widget_save'] ) ) {
 			check_admin_referer( self::PAGE );
 			$abilities->execute( DashboardWidgetDraft::ABILITY, [
 				'key'     => sanitize_key( wp_unslash( (string) ( $_POST['key'] ?? '' ) ) ),
@@ -75,7 +82,15 @@ final readonly class DashboardWidgetsAdmin {
 		echo '</form><h2>' . esc_html__( 'Saved widgets', 'wpessential' ) . '</h2><ul>';
 		$catalog = $abilities->execute( DashboardWidgetsModule::ABILITY_CATALOG, [], $context );
 		foreach ( $catalog as $entry ) {
-			echo '<li>' . esc_html( (string) ( $entry['payload']['widget']['title'] ?? $entry['slug'] ) ) . ' · ' . esc_html( $entry['status'] ) . '</li>';
+			echo '<li>' . esc_html( (string) ( $entry['payload']['widget']['title'] ?? $entry['slug'] ) ) . ' · ' . esc_html( $entry['status'] );
+			if ( current_user_can( 'publish_posts' ) && in_array( $entry['status'], [ 'draft', 'published' ], true ) && ( $entry['payload']['widget']['type'] ?? '' ) === 'rich_text' && ( $entry['payload']['widget']['network_dashboard'] ?? true ) === false && ( $entry['payload']['widget']['render_source']['bindings']['content']['source'] ?? '' ) === 'literal' ) {
+				$status = $entry['status'] === 'draft' ? 'published' : 'draft';
+				echo '<form method="post">';
+				wp_nonce_field( self::PAGE . $entry['id'] . $entry['revision'] . $status );
+				echo '<input type="hidden" name="widget_id" value="' . esc_attr( $entry['id'] ) . '"><input type="hidden" name="widget_revision" value="' . esc_attr( (string) $entry['revision'] ) . '">';
+				echo '<button class="button" name="widget_transition" value="' . esc_attr( $status ) . '">' . esc_html( $status === 'draft' ? __( 'Return to draft', 'wpessential' ) : __( 'Publish widget', 'wpessential' ) ) . '</button></form>';
+			}
+			echo '</li>';
 		}
 		echo '</ul>';
 	}
