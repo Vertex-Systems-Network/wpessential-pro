@@ -1920,12 +1920,49 @@ function wirePreview(
 	const head = document.createElement( 'thead' );
 	const body = document.createElement( 'tbody' );
 	table.append( head, body );
+	const presentation = document.createElement( 'details' );
+	const caption = document.createElement( 'summary' );
+	caption.textContent = 'Row preview display (this session only)';
+	presentation.append( caption );
+	const option = ( label: string, type: string ): HTMLInputElement => {
+		const wrapper = document.createElement( 'label' );
+		const input = document.createElement( 'input' );
+		input.type = type;
+		if ( type === 'text' ) input.maxLength = 60;
+		wrapper.append( label + ' ', input );
+		presentation.append( wrapper, document.createTextNode( ' ' ) );
+		return input;
+	};
+	const fallback = option( 'Empty cell text', 'text' );
+	const suffix = option( 'Text suffix', 'text' );
+	const shorten = option( 'Apply column character limits', 'checkbox' );
+	const ellipsis = option( 'Show ellipsis', 'checkbox' );
+	const tooltip = option( 'Show full text on hover', 'checkbox' );
+	shorten.checked = true;
+	ellipsis.checked = true;
+	tooltip.checked = true;
+	const values = new WeakMap<HTMLElement, { raw: string; limit?: number }>();
+	const paint = ( node: HTMLElement ): void => {
+		const value = values.get( node );
+		if ( ! value ) return;
+		const chars = Array.from( value.raw );
+		const limit = shorten.checked ? value.limit ?? 0 : 0;
+		const truncated = limit > 0 && Number.isInteger( limit ) && chars.length > limit;
+		const text = truncated ? chars.slice( 0, limit ).join( '' ) + ( ellipsis.checked ? '…' : '' ) : value.raw;
+		node.textContent = value.raw ? text + suffix.value : fallback.value;
+		if ( truncated && tooltip.checked ) node.title = value.raw;
+		else node.removeAttribute( 'title' );
+	};
+	presentation.addEventListener( 'input', () => {
+		body.querySelectorAll<HTMLElement>( '[data-wpe-preview-value]' ).forEach( paint );
+	} );
 	section.append(
 		title,
 		description,
 		controls,
 		bulkControls,
 		previewStatus,
+		presentation,
 		table
 	);
 	root.append( section );
@@ -2208,18 +2245,9 @@ function wirePreview(
 					authoredSources?.get( column.key ) ?? null;
 				const fullText = row[ column.key ] ?? '';
 				const maxCharacters = authoredSource?.layout?.max_characters;
-				const characters = Array.from( fullText );
-				if (
-					typeof maxCharacters === 'number' &&
-					Number.isInteger( maxCharacters ) &&
-					maxCharacters > 0 &&
-					characters.length > maxCharacters
-				) {
-					display.textContent = `${ characters.slice( 0, maxCharacters ).join( '' ) }…`;
-					display.title = fullText;
-				} else {
-					display.textContent = fullText;
-				}
+				display.dataset.wpePreviewValue = '';
+				values.set( display, { raw: fullText, limit: typeof maxCharacters === 'number' ? maxCharacters : 0 } );
+				paint( display );
 				cell.append( display );
 
 				const metadata =

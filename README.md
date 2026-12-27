@@ -74,3 +74,7 @@ Export JSON downloads an editor template, without post values or query rows. Use
 Relations uses the shared workspace for definition editing and a searchable, sortable listing. Connection changes still use their separate WordPress form. Query uses the same workspace for local AST authoring only. Custom Tables enhances the definition list without changing the review, approval, revalidation or verified backup requirements.
 
 Call mountNativeWorkspace with the existing form and action nodes. Call mountNativeList after inserting a populated table, passing stable keys in header order. Leave empty states and older installations without builderV1 on their native paths. Reverting these presentation adapters requires no data conversion.
+
+## Admin option review
+
+See [the option inventory](docs/ADMIN-OPTION-RECHECK.md) for historical identifiers, current review points and verification boundaries.

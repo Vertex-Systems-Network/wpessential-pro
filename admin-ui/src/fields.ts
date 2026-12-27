@@ -672,6 +672,7 @@ async function openValues( config: NonNullable< Bootstrap[ 'values' ] >, group: 
 function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	let definitions = [ ...bootstrap.definitions ];
 	let fields: JsonObject[] = [];
+	let baseline: JsonObject[] = [];
 	let restored: JsonObject | undefined;
 	// Fields whose key still follows the label; editing the key by hand removes them.
 	const autoKeys = new WeakSet< JsonObject >();
@@ -692,6 +693,41 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 	setLocationChoices( bootstrap.locations );
 	if ( builderForm instanceof HTMLElement ) {
 		mountGroupSettings( builderForm );
+		const review = document.createElement( 'details' );
+		const summary = document.createElement( 'summary' );
+		summary.textContent = 'Review field changes and storage keys';
+		const output = document.createElement( 'ul' );
+		const refresh = (): void => {
+			if ( ! review.open ) return;
+			const remaining = new Map( baseline.map( ( field, index ) => [ uuid( field ) || '#' + index, { field, index } ] ) );
+			output.replaceChildren();
+			const add = ( field: JsonObject, state: string ): void => {
+				const item = document.createElement( 'li' );
+				const key = stringValue( field, 'key' ) || '(key required)';
+				item.textContent = state + ' — ' + key + ' (' + stringValue( field, 'type' ) + ')';
+				output.append( item );
+			};
+			fields.forEach( ( field, index ) => {
+				const id = uuid( field ) || '#' + index;
+				const old = remaining.get( id );
+				remaining.delete( id );
+				if ( ! old ) add( field, 'Added' );
+				else if ( JSON.stringify( old.field ) !== JSON.stringify( field ) ) add( field, 'Changed' );
+				else add( field, old.index === index ? 'Unchanged' : 'Moved' );
+			} );
+			for ( const old of remaining.values() ) add( old.field, 'Removed from definition' );
+			if ( ! output.children.length ) output.textContent = 'No fields in this draft.';
+		};
+		review.append( summary, output );
+		review.addEventListener( 'toggle', refresh );
+		builderForm.addEventListener( 'input', refresh );
+		builderForm.addEventListener( 'change', refresh );
+		builderForm.addEventListener( 'wpe:builder-loaded', refresh );
+		const rows = document.getElementById( 'wpessential-fields-rows' );
+		if ( rows ) {
+			rows.before( review );
+			new MutationObserver( refresh ).observe( rows, { childList: true } );
+		}
 	}
 
 	const current = (): GroupDefinition | undefined => {
@@ -706,6 +742,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			form.reset();
 		}
 		fields = [];
+		baseline = [];
 		const id = input( 'wpessential-fields-id' );
 		const revision = input( 'wpessential-fields-revision' );
 		const groupKey = input( 'wpessential-fields-group-key' );
@@ -772,6 +809,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 		}
 		setGroupSettings( definition.payload );
 		fields = fieldsFrom( definition );
+		if ( ! restored ) baseline = structuredClone( fields );
 		renderFields( fields, types );
 		const heading = document.getElementById(
 			'wpessential-fields-editor-title'
