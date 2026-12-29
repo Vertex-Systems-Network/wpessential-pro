@@ -1920,12 +1920,47 @@ function wirePreview(
 	const head = document.createElement( 'thead' );
 	const body = document.createElement( 'tbody' );
 	table.append( head, body );
+	const presentation = document.createElement( 'details' );
+	const caption = document.createElement( 'summary' );
+	caption.textContent = 'Row preview display (this session only)';
+	presentation.append( caption );
+	const option = ( label: string, type: string ): HTMLInputElement => {
+		const wrapper = document.createElement( 'label' );
+		const input = document.createElement( 'input' );
+		input.type = type;
+		if ( type === 'text' ) input.maxLength = 60;
+		wrapper.append( label + ' ', input );
+		presentation.append( wrapper, document.createTextNode( ' ' ) );
+		return input;
+	};
+	const plain = option( 'Show unformatted values', 'checkbox' );
+	const shorten = option( 'Apply column character limits', 'checkbox' );
+	shorten.checked = true;
+	const values = new WeakMap<HTMLElement, { raw: string; limit: number; layout: JsonObject | undefined }>();
+	const paint = ( node: HTMLElement ): void => {
+		const value = values.get( node );
+		if ( ! value ) return;
+		const chars = Array.from( value.raw );
+		const layout = value.layout;
+		const limit = shorten.checked && ! plain.checked ? value.limit : 0;
+		const truncated = limit > 0 && Number.isInteger( limit ) && chars.length > limit;
+		const text = truncated ? chars.slice( 0, limit ).join( '' ) + ( layout?.ellipsis !== false ? '…' : '' ) : value.raw;
+		const suffix = typeof layout?.suffix === 'string' ? layout.suffix : '';
+		const fallback = typeof layout?.empty_fallback === 'string' ? layout.empty_fallback : '';
+		node.textContent = plain.checked ? value.raw : value.raw ? text + suffix : fallback;
+		if ( truncated && layout?.tooltip !== false ) node.title = value.raw;
+		else node.removeAttribute( 'title' );
+	};
+	presentation.addEventListener( 'input', () => {
+		body.querySelectorAll<HTMLElement>( '[data-wpe-preview-value]' ).forEach( paint );
+	} );
 	section.append(
 		title,
 		description,
 		controls,
 		bulkControls,
 		previewStatus,
+		presentation,
 		table
 	);
 	root.append( section );
@@ -2208,18 +2243,9 @@ function wirePreview(
 					authoredSources?.get( column.key ) ?? null;
 				const fullText = row[ column.key ] ?? '';
 				const maxCharacters = authoredSource?.layout?.max_characters;
-				const characters = Array.from( fullText );
-				if (
-					typeof maxCharacters === 'number' &&
-					Number.isInteger( maxCharacters ) &&
-					maxCharacters > 0 &&
-					characters.length > maxCharacters
-				) {
-					display.textContent = `${ characters.slice( 0, maxCharacters ).join( '' ) }…`;
-					display.title = fullText;
-				} else {
-					display.textContent = fullText;
-				}
+				display.dataset.wpePreviewValue = '';
+				values.set( display, { raw: fullText, layout: authoredSource?.layout, limit: typeof maxCharacters === 'number' ? maxCharacters : 0 } );
+				paint( display );
 				cell.append( display );
 
 				const metadata =

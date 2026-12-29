@@ -66,6 +66,9 @@ final class ListingsModule implements ModuleInterface {
 
 		$services->set( self::SERVICE_QUERY_READER, $queryReader );
 		$services->set( self::SERVICE_SERVER_RENDERER, $serverRenderer );
+		if ( function_exists( 'add_action' ) ) {
+			( new ListingsAdmin( $services ) )->register();
+		}
 	}
 
 	private function assertOutputServiceIdsAvailable( ServiceRegistryInterface $services ): void {

@@ -31,7 +31,7 @@ use WPEssential\Platform\WordPress\Abilities\WordPressExecutionContextFactory;
 final class CustomTablesTableBuilder implements AbilityHandlerInterface {
 
 	public const ABILITY    = 'wpessential/custom-tables/save-table';
-	private const PAGE_SLUG = 'wpessential-custom-table-builder';
+	public const PAGE_SLUG = 'wpessential-custom-table-builder';
 	private const ACTION    = 'wpessential_custom_table_save';
 
 	public const TYPES = [

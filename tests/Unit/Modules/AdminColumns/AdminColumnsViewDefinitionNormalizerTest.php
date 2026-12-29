@@ -23,6 +23,37 @@ final class AdminColumnsViewDefinitionNormalizerTest extends TestCase
         self::assertSame('hidden', $normalized['visibility']['mode']);
     }
 
+    public function testPlainDisplayOptionsRoundTripAndDefaultsStaySparse(): void
+    {
+        $normalizer = new AdminColumnsViewDefinitionNormalizer();
+        $payload = $this->payload();
+        $options = ['suffix' => ' kg', 'empty_fallback' => 'No data', 'ellipsis' => false, 'tooltip' => false];
+        $payload['columns'][0]['layout'] = $options;
+        $first = $normalizer->normalize($payload);
+        foreach ($options as $key => $value) {
+            self::assertSame($value, $first['columns'][0]['layout'][$key]);
+        }
+        self::assertSame($first, $normalizer->normalize($first));
+        $payload['columns'][0]['layout'] = ['tooltip' => true, 'suffix' => ''];
+        $layout = $normalizer->normalize($payload)['columns'][0]['layout'];
+        self::assertArrayNotHasKey('tooltip', $layout);
+        self::assertArrayNotHasKey('suffix', $layout);
+    }
+
+    public function testDisplayOptionsRejectMarkupOversizedTextAndInvalidFlags(): void
+    {
+        foreach ([['suffix' => '<b>'], ['empty_fallback' => str_repeat('a', 61)], ['tooltip' => 'yes'], ['ellipsis' => []]] as $layout) {
+            $payload = $this->payload();
+            $payload['columns'][0]['layout'] = $layout;
+            try {
+                (new AdminColumnsViewDefinitionNormalizer())->normalize($payload);
+                self::fail('Invalid display option was accepted');
+            } catch (InvalidArgumentException $error) {
+                self::assertNotSame('', $error->getMessage());
+            }
+        }
+    }
+
     public function testRejectsDuplicateColumnKeys(): void
     {
         $payload = $this->payload();

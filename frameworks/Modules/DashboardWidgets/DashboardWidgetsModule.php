@@ -931,6 +931,39 @@ final class DashboardWidgetsModule implements ModuleInterface {
 			throw new LogicException( 'Dashboard Widgets requires its WordPress Dashboard adapter service.' );
 		}
 		$adapter->registerHooks();
+		if ( function_exists( 'add_action' ) ) {
+			$registry = $services->get( 'platform.abilities' );
+			$repo     = $services->get( 'platform.definitions' );
+			$compiler = $services->get( self::SERVICE_REGISTRATION_COMPILER );
+			$catalog  = $services->get( self::SERVICE_COMPONENT_CATALOG );
+			if ( $registry instanceof AbilityRegistry && $repo instanceof DefinitionRepositoryInterface && $compiler instanceof DashboardWidgetRegistrationCompiler && $catalog instanceof DashboardWidgetComponentBlueprintCatalog ) {
+				$registry->register(
+					new AbilityDescriptor(
+						name: DashboardWidgetDraft::ABILITY,
+						ownerSurfaceId: DashboardWidgetDefinition::OWNER_SURFACE_ID,
+						capability: self::CAPABILITY,
+						mutates: true,
+						channels: [ ExecutionChannel::Ui ],
+						inputSchema: [ 'type' => 'object' ],
+						outputSchema: [ 'type' => 'object' ],
+					),
+					new DashboardWidgetDraft( $repo, $compiler, $catalog ),
+				);
+				$registry->register(
+					new AbilityDescriptor(
+						name: DashboardWidgetDraft::TRANSITION,
+						ownerSurfaceId: DashboardWidgetDefinition::OWNER_SURFACE_ID,
+						capability: self::CAPABILITY,
+						mutates: true,
+						channels: [ ExecutionChannel::Ui ],
+						inputSchema: [ 'type' => 'object' ],
+						outputSchema: [ 'type' => 'object' ],
+					),
+					new DashboardWidgetDraft( $repo, $compiler, $catalog, true ),
+				);
+				( new DashboardWidgetsAdmin( $services ) )->register();
+			}
+		}
 	}
 
 	private function registerAbility(

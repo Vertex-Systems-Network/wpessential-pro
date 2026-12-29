@@ -347,7 +347,21 @@ final class RelationAdminController {
 			echo '<td>' . esc_html( $status ) . '</td>';
 			echo '<td>' . esc_html( (string) $revision ) . '</td>';
 			echo '<td>' . esc_html( $edgeCount ) . '</td>';
-			echo '<td>' . esc_html( $health ) . '</td><td>';
+			echo '<td>';
+			if ( ! isset( $diagnostic['issues'] ) || ! is_array( $diagnostic['issues'] ) ) {
+				echo esc_html__( 'Diagnostics unavailable', 'wpessential' );
+			} else {
+				echo '<details><summary>' . esc_html( $health ) . '</summary>';
+				echo '<p>' . esc_html__( 'Edge revision', 'wpessential' ) . ': ' . esc_html( is_int( $persistence['edge_revision'] ?? null ) ? (string) $persistence['edge_revision'] : '—' ) . '</p>';
+				echo '<p>' . esc_html__( 'Checksum', 'wpessential' ) . ': ' . esc_html( is_string( $diagnostic['checksum_status'] ?? null ) ? $diagnostic['checksum_status'] : '—' ) . '</p>';
+				foreach ( $issues as $issue ) {
+					if ( is_array( $issue ) && is_string( $issue['message'] ?? null ) ) {
+						echo '<p>' . esc_html( $issue['message'] ) . '</p>';
+					}
+				}
+				echo '</details>';
+			}
+			echo '</td><td>';
 			echo '<a class="button button-small" href="' . esc_url( $this->pageUrl( [ 'relation_id' => $id ] ) ) . '">' . esc_html__( 'Edit', 'wpessential' ) . '</a> ';
 			if ( $status !== 'published' ) {
 				$this->statusButton( $id, $revision, 'published', __( 'Publish', 'wpessential' ) );

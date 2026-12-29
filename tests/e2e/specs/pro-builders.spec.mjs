@@ -25,7 +25,16 @@ async function verifyListingSettings(page, id, row, testInfo) {
   await expect(trash).toHaveCount(0);
   await statusFilter.uncheck();
   await pageSize.selectOption('50');
+  // Older Free builds save locally. With account sync enabled, assert the
+  // final column write itself succeeded before testing a fresh server read.
+  const sync = await page.evaluate(() => Boolean(window.wpeListingPreferences?.nonce));
+  const saved = sync ? page.waitForResponse(response => {
+    const params = new URLSearchParams(response.request().postData() || '');
+    return params.get('action') === 'wpessential_listing_settings' && params.get('table') === id &&
+      JSON.parse(params.get('settings') || 'null')?.columns?.revision === false;
+  }) : null;
   await drawer.locator('[data-wpe-column-setting="revision"]').uncheck();
+  if (saved) expect((await (await saved).json()).success).toBe(true);
   await expect(revision).toBeHidden();
   await expect(table.locator('thead [data-wpe-column="revision"]')).toBeHidden();
   await drawer.getByRole('button', { name: 'Close' }).click();
@@ -141,10 +150,32 @@ test('Custom Fields: published group shows on the post editor and stores values'
     await openAdmin(page, 'wpessential-fields&view=edit');
     await page.locator('#wpessential-fields-group-key').fill(key);
     await page.locator('#wpessential-fields-group-title').fill('E2E box');
-    await page.locator('#wpessential-fields-add-type').selectOption('text');
-    await page.getByRole('button', { name: 'Add field' }).click();
-    await root.locator('input[type=text]:not([id])').nth(0).fill('E2E subtitle');
-    await root.locator('input[type=text]:not([id])').nth(1).fill(`e2e_subtitle_${RUN}`);
+    await page.getByRole('button', { name: 'Import field structure' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import field structure' });
+    const source = dialog.getByLabel('Field JSON');
+    const append = dialog.getByRole('button', { name: 'Append reviewed fields' });
+    const entry = { name: 'e2e_subtitle_' + RUN, label: 'E2E subtitle', type: 'text' };
+    for (const [provider, record] of [
+      ['metabox', { id: entry.name, name: entry.label, type: 'text' }],
+      ['redux', { id: entry.name, title: entry.label, type: 'text' }],
+      ['jetengine', { name: entry.name, title: entry.label, type: 'text' }],
+      ['scf', entry], ['acf', entry]
+    ]) {
+      await dialog.getByLabel('Source plugin').selectOption(provider);
+      await source.fill(JSON.stringify([record]));
+      await expect(dialog.getByRole('status')).toContainText(entry.name + ' · E2E subtitle · text');
+    }
+    await source.fill(JSON.stringify([entry, { ...entry, name: 'bad_type', type: 'callback' }]));
+    await expect(append).toBeDisabled();
+    await source.fill(JSON.stringify([entry, entry]));
+    await expect(append).toBeDisabled();
+    await source.fill(JSON.stringify([{ fields: [entry] }]));
+    await expect(dialog.getByRole('status')).toContainText(entry.name);
+    await append.click();
+    const review = root.getByText('Review field changes and storage keys', { exact: true });
+    await review.click();
+    await expect(review.locator('..')).toContainText('e2e_subtitle_' + RUN);
+    await review.click();
     await page.locator('#wpessential-fields-show-rest').check();
     await root.getByText('Field settings').first().click();
     await page.locator('#wpessential-fields-0-rest').check();
@@ -236,6 +267,12 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
       'wpessential-columns-view-name': name, 'wpessential-columns-target': 'post', 'wpessential-columns-saved-view': null,
       'wpessential-columns-assign-users': '1', 'wpessential-columns-assign-roles': 'administrator',
     });
+    const card = root.locator('details.wpessential-columns__layout').first();
+    await card.evaluate(node => { node.open = true; });
+    await card.getByLabel('Empty cell text').fill('No data');
+    await card.getByLabel('Text suffix').fill(' kg');
+    await card.getByLabel('Show ellipsis for shortened text').uncheck();
+    await card.getByLabel('Show full text on hover').uncheck();
     entered = await snapshot(root.locator('form.wpessential-columns__form'));
     await page.getByRole('button', { name: 'Save Column Set' }).click();
     await expect(root.getByText('Saving revisioned Column Set definition…')).toBeHidden({ timeout: 30_000 });
@@ -251,6 +288,12 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
     // Column cards get new draft ids when reopened, so compare them in order rather than by id.
     const columns = (values) => Object.entries(values).filter(([key]) => /-\d+$/.test(key)).map(([key, value]) => `${key.replace(/-\d+$/, '')}=${value}`);
+    const card = root.locator('details.wpessential-columns__layout').first();
+    await card.evaluate(node => { node.open = true; });
+    await expect(card.getByLabel('Empty cell text')).toHaveValue('No data');
+    await expect(card.getByLabel('Text suffix')).toHaveValue(' kg');
+    await expect(card.getByLabel('Show ellipsis for shortened text')).not.toBeChecked();
+    await expect(card.getByLabel('Show full text on hover')).not.toBeChecked();
     const reopened = await snapshot(root.locator('form.wpessential-columns__form'));
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
@@ -285,10 +328,26 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
       await expect(workspace.locator('[data-wpe-builder-card="activity"]')).toBeHidden();
       await test.info().attach('query-workspace', { body: await workspace.screenshot(), contentType: 'image/png' });
     }
+    const run = page.getByRole('button', { name: 'Preview published posts' });
+    await expect(run).toBeEnabled();
+    await run.click();
+    await expect(page.locator('#wpessential-query-status')).toContainText('Published posts returned:');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save query JSON' }).click()]);
+    expect(download.suggestedFilename()).toBe('query-draft.json');
+    await page.locator('#wpessential-query-page-size').fill('3');
+    await page.getByRole('button', { name: 'Save my query' }).click();
+    await expect(page.locator('#wpessential-query-status')).toContainText('Saved for this account.');
+    await openAdmin(page, 'wpessential-query');
+    await expect(page.locator('#wpessential-query-page-size')).toHaveValue('3');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Remove saved query' }).click();
+    await expect(page.locator('#wpessential-query-status')).toHaveText('Saved query removed.');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#wpessential-query-file').setInputFiles(await download.path());
+    await expect(page.locator('#wpessential-query-page-size')).toHaveValue('20');
     await fillAll(page.locator('#wpessential-query-root'), { 'wpessential-query-filter-value': '1', 'wpessential-query-page-size': '5', 'wpessential-query-offset': '0' });
-    await expect(page.getByRole('button', { name: 'Preview execution unavailable' })).toBeDisabled();
+    await expect(page.getByLabel('Published post results')).toBeHidden();
   });
-  notBuilt('query', 'save / preview execution', 'Screen states execution preview is unavailable in this tranche; no save action exists.');
   await audit('custom-tables', 'screen opens', async () => {
     await openAdmin(page, 'wpessential-custom-tables');
     await expect(body(page)).toContainText('Custom Tables');
@@ -316,7 +375,18 @@ test('Query Builder and Custom Tables: authoring screens', async ({ page, audit 
       await test.info().attach('custom-tables-filter', { body: await table.screenshot(), contentType: 'image/png' });
     }
   });
-  notBuilt('custom-tables', 'create table definition', 'Screen lists definitions only ("No Custom Tables definitions exist yet"); no create form.');
+  await audit('custom-tables', 'save and reload a definition without running migrations', async () => {
+    await page.getByRole('link', { name: 'New table definition' }).click();
+    const key = 'books_' + RUN;
+    await page.locator('#wpe-table-key').fill(key);
+    await page.locator('#wpe-table-label').fill('Books ' + RUN);
+    await page.getByLabel('New column key').first().fill('book_name');
+    await page.getByRole('button', { name: 'Save table' }).click();
+    await expect(page.locator('#wpe-table-key')).toHaveValue(key);
+    await page.reload();
+    await expect(page.locator('#wpe-table-key')).toHaveJSProperty('readOnly', true);
+    await expect(page.getByText('book_name', { exact: true })).toBeVisible();
+  });
 });
 
 test('Site Kit: every tab saves and reaches the front end', async ({ page, audit, anon }) => {
@@ -370,4 +440,71 @@ test('Pro elements: blocks and Elementor widgets are registered', async ({ page,
     const out = wp(`eval 'echo implode(",", array_filter(array_keys(\\Elementor\\Plugin::instance()->widgets_manager->get_widget_types()), fn($n) => str_contains($n, "wpe")));'`);
     expect(out.trim().length).toBeGreaterThan(0);
   });
+});
+
+test('Standalone Pro screens use the active site and current user', async ({ page, audit }) => {
+  const screens = [
+    ['roles', 'Inspect impact'], ['listings', 'Save my listing and preview'], ['dashboard-widgets', 'Create draft'],
+  ];
+  for (const [id, button] of screens) {
+    await audit(id, 'open and exercise ' + id, async () => {
+      const settings = 'wpessential-module-' + id;
+      await openAdmin(page, settings);
+      const toggle = page.locator('.wpe-ui-module-head__actions .wpe-ui-toggle[role="switch"]');
+      const active = await toggle.getAttribute('aria-checked') === 'true';
+      if (!active) {
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-checked', 'true');
+      }
+      try {
+        await openAdmin(page, 'wpessential-' + id);
+        const action = page.getByRole('button', { name: button, exact: true });
+        await expect(action).toBeVisible();
+        if (id === 'roles') {
+          for (const name of ['Create reader role', 'Allow draft writing', 'Remove draft writing', 'Delete unused role']) {
+            await page.getByRole('button', { name, exact: true }).click();
+            await expect(page.getByText('Draft author role updated.')).toBeVisible();
+            await openAdmin(page, 'wpessential-roles');
+            const managed = page.locator('#wpbody-content tbody tr').filter({ hasText: 'WPE Draft Author' });
+            if (name === 'Delete unused role') await expect(managed).toHaveCount(0);
+            else await expect(managed).toContainText(name === 'Allow draft writing' ? 'Allow' : 'Absent');
+          }
+          await page.locator('select[name="wpe_cap"]').selectOption('edit_posts');
+          await action.click();
+          await expect(page.getByRole('heading', {name: 'edit_posts', exact: true})).toBeVisible();
+          await expect(page.locator('#wpbody-content table tbody tr').first()).toBeVisible();
+        } else if (id === 'listings') {
+          await page.locator('input[name="size"]').fill('4');
+          await action.click();
+          await expect(page.getByText('Saved for your account on this site.')).toBeVisible();
+          await openAdmin(page, 'wpessential-listings');
+          await expect(page.locator('input[name="size"]')).toHaveValue('4');
+        } else {
+          await page.locator('input[name="key"]').fill('notes-' + RUN);
+          await page.locator('input[name="title"]').fill('Notes ' + RUN);
+          await page.locator('textarea[name="content"]').fill('Test reminder');
+          await action.click();
+          await expect(page.getByText('Saved an inactive dashboard widget draft.')).toBeVisible();
+          await openAdmin(page, 'wpessential-dashboard-widgets');
+          const row = page.locator('#wpbody-content li').filter({ hasText: 'Notes ' + RUN + ' · ' }).last();
+          await expect(row).toContainText('· draft');
+          await row.getByRole('button', { name: 'Publish widget' }).click();
+          await expect(row).toContainText('· published');
+          await page.goto(BASE + '/wp-admin/index.php');
+          await expect(page.locator('#dashboard-widgets .postbox').filter({ hasText: 'Notes ' + RUN }).first()).toBeAttached();
+          await openAdmin(page, 'wpessential-dashboard-widgets');
+          await row.getByRole('button', { name: 'Return to draft' }).click();
+          await expect(row).toContainText('· draft');
+          await page.goto(BASE + '/wp-admin/index.php');
+          await expect(page.locator('#dashboard-widgets .postbox').filter({ hasText: 'Notes ' + RUN })).toHaveCount(0);
+        }
+      } finally {
+        if (!active) {
+          await openAdmin(page, settings);
+          await toggle.click();
+          await expect(toggle).toHaveAttribute('aria-checked', 'false');
+        }
+      }
+    });
+  }
 });

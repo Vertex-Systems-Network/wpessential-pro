@@ -12,6 +12,7 @@ use LogicException;
 use WPEssential\Contracts\DataSourceRegistryInterface;
 use WPEssential\Contracts\FieldQueryConsumerInterface;
 use WPEssential\Contracts\ModuleInterface;
+use WPEssential\Contracts\QueryReadConsumerInterface;
 use WPEssential\Contracts\RelationQueryConsumerInterface;
 use WPEssential\Contracts\ServiceRegistryInterface;
 use WPEssential\Platform\Admin\AdminAssetManifest;
@@ -88,7 +89,13 @@ final class QueryModule implements ModuleInterface {
 		$services->set( 'module.query.admin', $admin );
 		$admin->register();
 		// Cross-surface reads are available only through the bounded Query read-consumer service.
-		// No REST/AJAX/admin execution endpoint is exposed here.
+		if ( function_exists( 'add_action' ) && $services->has( 'platform.abilities.contexts' ) ) {
+			$contexts = $services->get( 'platform.abilities.contexts' );
+			$reader   = $services->get( self::SERVICE_READ_CONSUMER );
+			if ( $contexts instanceof \WPEssential\Platform\WordPress\Abilities\WordPressExecutionContextFactory && $reader instanceof QueryReadConsumerInterface ) {
+				( new QueryAdminPreview( $reader, $contexts ) )->register();
+			}
+		}
 	}
 
 	private function requireDataSources( ServiceRegistryInterface $services ): DataSourceRegistryInterface {

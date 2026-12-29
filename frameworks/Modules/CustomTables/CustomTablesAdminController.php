@@ -145,6 +145,9 @@ final class CustomTablesAdminController {
 		echo '<div class="wrap wpessential-custom-tables-wrap wpe-ui">';
 		echo '<section id="wpessential-custom-tables-root" aria-labelledby="wpessential-custom-tables-title">';
 		echo '<h1 id="wpessential-custom-tables-title">' . esc_html__( 'Custom Tables', 'wpessential' ) . '</h1>';
+		if ( current_user_can( CustomTablesModule::CAPABILITY ) ) {
+			echo '<a class="page-title-action" href="' . esc_url( add_query_arg( 'page', CustomTablesTableBuilder::PAGE_SLUG, admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'New table definition', 'wpessential' ) . '</a>';
+		}
 		echo '<p class="description">' . esc_html__( 'Review and apply additive schema migrations. Every step is recorded in the audit log, and execution requires a verified database backup bound to the reviewed plan.', 'wpessential' ) . '</p>';
 		echo '<div id="wpessential-custom-tables-notice" class="notice" role="status" aria-live="polite" hidden><p></p></div>';
 		echo '<div id="wpessential-custom-tables-app"></div>';
