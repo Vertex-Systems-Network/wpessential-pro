@@ -11,7 +11,11 @@ Source locations are Free config/product/option-contracts/{fields,columns}.json 
 
 ## Import field structure
 
-In a field group choose **Import field structure**, select the source and paste a JSON array or group with a fields array. ACF and Secure Custom Fields use name/label, Meta Box uses id/name, JetEngine uses name/title and Redux uses id/title. Supply type text, textarea, number, email, url or color. The color_picker alias maps to color. Review the keys and append to the draft. The normal validation and save actions still apply. The import transfers no values, location rules, default values, provider callbacks or access settings. Unsupported types or duplicate keys stop the entire batch.
+In a field group choose **Import field structure**, select the source and paste a JSON array or group with a fields array. ACF and Secure Custom Fields use name/label, Meta Box uses id/name, JetEngine uses name/title and Redux uses id/title. Supply type text, textarea, number, email, url, color, range, select or radio. Review required flags, text bounds, trimming, numeric bounds, integer settings, static choices and multi-select in the preview. The color_picker alias maps to color. Review the keys and append to the draft. The normal validation and save actions still apply. The import transfers no values, location rules, default values, provider callbacks or access settings. Unsupported types or duplicate keys stop the entire batch.
+
+## Browser evidence
+
+The paired admin audit reads the plugin registry inside WordPress, follows all 650 source projections and checks for 613 mapped entries and 37 entries without a standalone atomic control. This count tests contract delivery. It does not measure end-to-end behavior. The admin audit publishes results.json for the original 650 IDs. Equal non-empty entered and restored controls are recorded by screen. A preview is separate from saved settings. Unverified rows require independent runtime evidence. The inventory does not certify a provider or a complete lifecycle.
 
 ## fields (500)
 
@@ -80,26 +84,26 @@ In a field group choose **Import field structure**, select the source and paste 
 | fields.behavior.value_raw | AUTHORED_ATOMIC | fields.behavior.value_raw | Runtime review required for Raw Stored Value |
 | fields.behavior.value_formatted | EFFECTIVE_OR_DIAGNOSTIC | fields.field.format_value | Format Value on Read |
 | fields.behavior.value_escape | EFFECTIVE_OR_DIAGNOSTIC | fields.field.escape_html | Escape HTML on Output |
-| fields.compat.pods_import | AUTHORED_ATOMIC | fields.compat.pods_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.cmb2_import | AUTHORED_ATOMIC | fields.compat.cmb2_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.carbon_fields_import | AUTHORED_ATOMIC | fields.compat.carbon_fields_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.fieldmanager_import | AUTHORED_ATOMIC | fields.compat.fieldmanager_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.smart_custom_fields_import | AUTHORED_ATOMIC | fields.compat.smart_custom_fields_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.wck_import | AUTHORED_ATOMIC | fields.compat.wck_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.cfs_atshift_import | AUTHORED_ATOMIC | fields.compat.cfs_atshift_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.modern_fields_import | AUTHORED_ATOMIC | fields.compat.modern_fields_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.codeideal_open_fields_import | AUTHORED_ATOMIC | fields.compat.codeideal_open_fields_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.native_custom_fields_import | AUTHORED_ATOMIC | fields.compat.native_custom_fields_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.onemeta_import | AUTHORED_ATOMIC | fields.compat.onemeta_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.ozy_custom_fields_import | AUTHORED_ATOMIC | fields.compat.ozy_custom_fields_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.fieldforge_import | AUTHORED_ATOMIC | fields.compat.fieldforge_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.acf_extended_import | AUTHORED_ATOMIC | fields.compat.acf_extended_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.massoftind_import | AUTHORED_ATOMIC | fields.compat.massoftind_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.cptify_import | AUTHORED_ATOMIC | fields.compat.cptify_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.yaml_custom_fields_import | AUTHORED_ATOMIC | fields.compat.yaml_custom_fields_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.piklist_import | AUTHORED_ATOMIC | fields.compat.piklist_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.toolset_types_import | AUTHORED_ATOMIC | fields.compat.toolset_types_import | Basic JSON structure import, review required for provider settings |
-| fields.compat.acpt_import | AUTHORED_ATOMIC | fields.compat.acpt_import | Basic JSON structure import, review required for provider settings |
+| fields.compat.pods_import | AUTHORED_ATOMIC | fields.compat.pods_import | No provider-specific runtime evidence |
+| fields.compat.cmb2_import | AUTHORED_ATOMIC | fields.compat.cmb2_import | No provider-specific runtime evidence |
+| fields.compat.carbon_fields_import | AUTHORED_ATOMIC | fields.compat.carbon_fields_import | No provider-specific runtime evidence |
+| fields.compat.fieldmanager_import | AUTHORED_ATOMIC | fields.compat.fieldmanager_import | No provider-specific runtime evidence |
+| fields.compat.smart_custom_fields_import | AUTHORED_ATOMIC | fields.compat.smart_custom_fields_import | No provider-specific runtime evidence |
+| fields.compat.wck_import | AUTHORED_ATOMIC | fields.compat.wck_import | No provider-specific runtime evidence |
+| fields.compat.cfs_atshift_import | AUTHORED_ATOMIC | fields.compat.cfs_atshift_import | No provider-specific runtime evidence |
+| fields.compat.modern_fields_import | AUTHORED_ATOMIC | fields.compat.modern_fields_import | No provider-specific runtime evidence |
+| fields.compat.codeideal_open_fields_import | AUTHORED_ATOMIC | fields.compat.codeideal_open_fields_import | No provider-specific runtime evidence |
+| fields.compat.native_custom_fields_import | AUTHORED_ATOMIC | fields.compat.native_custom_fields_import | No provider-specific runtime evidence |
+| fields.compat.onemeta_import | AUTHORED_ATOMIC | fields.compat.onemeta_import | No provider-specific runtime evidence |
+| fields.compat.ozy_custom_fields_import | AUTHORED_ATOMIC | fields.compat.ozy_custom_fields_import | No provider-specific runtime evidence |
+| fields.compat.fieldforge_import | AUTHORED_ATOMIC | fields.compat.fieldforge_import | No provider-specific runtime evidence |
+| fields.compat.acf_extended_import | AUTHORED_ATOMIC | fields.compat.acf_extended_import | No provider-specific runtime evidence |
+| fields.compat.massoftind_import | AUTHORED_ATOMIC | fields.compat.massoftind_import | No provider-specific runtime evidence |
+| fields.compat.cptify_import | AUTHORED_ATOMIC | fields.compat.cptify_import | No provider-specific runtime evidence |
+| fields.compat.yaml_custom_fields_import | AUTHORED_ATOMIC | fields.compat.yaml_custom_fields_import | No provider-specific runtime evidence |
+| fields.compat.piklist_import | AUTHORED_ATOMIC | fields.compat.piklist_import | No provider-specific runtime evidence |
+| fields.compat.toolset_types_import | AUTHORED_ATOMIC | fields.compat.toolset_types_import | No provider-specific runtime evidence |
+| fields.compat.acpt_import | AUTHORED_ATOMIC | fields.compat.acpt_import | No provider-specific runtime evidence |
 | fields.compat.api_aliases | WPE_EXCEED | fields.compat.api_aliases | Preserve Known Template API Aliases During Migration |
 | fields.compat.mapping_preview | WPE_EXCEED | fields.compat.mapping_preview | Source-to-WPE Field Mapping Preview |
 | fields.compat.value_migration | WPE_EXCEED | fields.compat.value_migration | Field Value Migration |

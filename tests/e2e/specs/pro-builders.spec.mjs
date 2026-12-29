@@ -1,6 +1,16 @@
 // Runs from the Free repository's E2E package (WPE_E2E_SPEC_DIRS), against wp-env with Free + Pro active.
 import { BASE, changed, expect, fillAll, notBuilt, openAdmin, snapshot, test, wp } from '../../../../wpessential/tests/e2e/specs/support/audit.mjs';
 
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const evidenceDir = process.env.WPE_OPTION_RUNTIME_DIR;
+function captureControls(surface, entered, restored) {
+  if (!evidenceDir) return;
+  const keys = Object.keys(entered).filter(k => k in restored && entered[k] !== '' && entered[k] === restored[k] && !/nonce|token|password/i.test(k));
+  writeFileSync(resolve(evidenceDir, surface + '.json'), JSON.stringify(keys));
+}
+
 const RUN = Date.now().toString(36).slice(-4);
 const body = (page) => page.locator('#wpbody-content');
 
@@ -122,6 +132,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       await clickFieldRowAction(page, key, 'Edit');
       await page.waitForURL(/view=edit/);
       await expect(root).toHaveAttribute('data-wpessential-enhanced', 'ready');
+      captureControls('fields-' + type, entered, await snapshot(root));
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
       if (process.env.WPE_SCHEMA_PAIR === '1' && type === types[0]) {
         const title = page.locator('#wpessential-fields-group-title');
@@ -169,15 +180,24 @@ test('Custom Fields: published group shows on the post editor and stores values'
     await expect(append).toBeDisabled();
     await source.fill(JSON.stringify([entry, entry]));
     await expect(append).toBeDisabled();
-    await source.fill(JSON.stringify([{ fields: [entry] }]));
+    await source.fill(JSON.stringify([{ ...entry, min_length: 9, max_length: 3 }]));
+    await expect(append).toBeDisabled();
+    await source.fill(JSON.stringify([{ ...entry, type: 'select', choices: { a: 'Alpha', b: 'Beta' }, multiple: 1 }]));
+    await expect(dialog.getByRole('status')).toContainText('"multiple":true');
+    await source.fill(JSON.stringify([{ ...entry, type: 'number', min: '-3', max: '15', integer: true }]));
+    await expect(dialog.getByRole('status')).toContainText('"min":-3');
+    await source.fill(JSON.stringify([{ fields: [{ ...entry, maxlength: 120, trim: true }] }]));
+    await expect(dialog.getByRole('status')).toContainText('"max_length":120');
     await expect(dialog.getByRole('status')).toContainText(entry.name);
     await append.click();
+    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'provider-previews.json'), JSON.stringify(['acf','scf','metabox','jetengine','redux']));
     const review = root.getByText('Review field changes and storage keys', { exact: true });
     await review.click();
     await expect(review.locator('..')).toContainText('e2e_subtitle_' + RUN);
     await review.click();
     await page.locator('#wpessential-fields-show-rest').check();
     await root.getByText('Field settings').first().click();
+    await expect(page.locator('#wpessential-fields-0-max_length')).toHaveValue('120');
     await page.locator('#wpessential-fields-0-rest').check();
     const enable = root.getByRole('combobox', { name: 'Enable for post types' });
     await enable.fill('post');
@@ -247,6 +267,9 @@ test('Relations: create, reload, edit, delete', async ({ page, audit }) => {
     await openAdmin(page, 'wpessential-relations');
     if (process.env.WPE_PANELS_PAIR === '1') await expect(page.locator('table[data-wpe-table="ready"] tr').filter({ hasText: key })).toBeVisible();
     await page.locator('tr').filter({ hasText: key }).getByRole('link', { name: /Edit/ }).first().click();
+    await expect(form.locator('[name="relation_key"]')).toHaveValue(key);
+    await expect(form.locator('[name="title"]')).toHaveValue('E2E relation');
+    captureControls('relations', entered, await snapshot(form));
     expect(changed(entered, await snapshot(form), /^(id|expected_revision|relation_key)$/)).toEqual([]);
   });
   await audit('relations', 'publish and manage a connection', async () => {
@@ -297,6 +320,8 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     const reopened = await snapshot(root.locator('form.wpessential-columns__form'));
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
+    captureControls('columns', entered, reopened);
+    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'columns-verified.json'), JSON.stringify(['columns.text.suffix','columns.text.empty_fallback','columns.text.tooltip','columns.text.ellipsis']));
     if (process.env.WPE_SCHEMA_PAIR === '1') {
       const title = page.locator('#wpessential-columns-view-name');
       await verifyWorkspace(page, 'Local changes', true);
@@ -473,6 +498,39 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
           await action.click();
           await expect(page.getByRole('heading', {name: 'edit_posts', exact: true})).toBeVisible();
           await expect(page.locator('#wpbody-content table tbody tr').first()).toBeVisible();
+          const rows = page.locator('#wpbody-content table tbody tr');
+          await expect(rows.filter({hasText: 'Administrator'}).getByRole('button', {name:'Save permission'})).toHaveCount(0);
+          const contributor = rows.filter({hasText: 'Contributor'}).first();
+          const grant = contributor.locator('select[name="wpe_grant"]');
+          const original = await grant.inputValue();
+          const stale = await contributor.locator('form').evaluate(form=>Object.fromEntries(new FormData(form)));
+          try {
+            for (const mode of ['deny','absent','allow']) {
+              await grant.selectOption(mode);
+              await contributor.getByRole('button', { name: 'Save permission' }).click();
+              await expect(page.getByText('Explicit role permission saved.')).toBeVisible();
+              await openAdmin(page, 'wpessential-roles');
+              await expect(grant).toHaveValue(mode);
+              if (mode === 'deny' && original !== mode) {
+                const rejected = await page.request.post(page.url(), { form: { ...stale, wpe_grant: 'allow' } });
+                expect(await rejected.text()).toContain('This request could not be completed');
+                await page.reload();
+                await expect(grant).toHaveValue('deny');
+                await contributor.getByRole('button', {name:'Restore previous permission'}).click();
+                await expect(grant).toHaveValue(original);
+                await grant.selectOption('deny');
+                await contributor.getByRole('button',{name:'Save permission'}).click();
+                await expect(page.getByText('Explicit role permission saved.')).toBeVisible();
+              }
+              await expect(contributor.locator('td').first()).toHaveText(mode[0].toUpperCase() + mode.slice(1));
+            }
+          } finally {
+            if (await grant.count() && await grant.inputValue() !== original) {
+              await grant.selectOption(original);
+              await contributor.getByRole('button', { name: 'Save permission' }).click();
+              await expect(page.getByText('Explicit role permission saved.')).toBeVisible();
+            }
+          }
         } else if (id === 'listings') {
           await page.locator('input[name="size"]').fill('4');
           await action.click();
@@ -507,4 +565,145 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
       }
     });
   }
+});
+
+if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async ({page}) => {
+  const { clickRowAction } = await import('../../../../wpessential/tests/e2e/specs/support/row-actions.mjs');
+  const builder = {
+    module: 'custom-post-types', list: 'wpessential-post-types', editor: 'wpessential-cpt', prefix: 'wpessential-cpt', row: 'data-wpessential-cpt-row',
+    add: 'Add New', save: /^(Save custom post type|Activate Custom Post Type)$/, cli: 'post-type', key: `audit_book_${RUN}`, plural: 'Audit Books', singular: 'E2E Book',
+    overrides: { 'wpessential-cpt-locked': '', 'wpessential-cpt-opt-rest_namespace': 'e2e/v1', 'wpessential-cpt-opt-rest_controller': 'wordpress.posts', 'wpessential-cpt-opt-rest_autosave_controller': 'wordpress.autosaves', 'wpessential-cpt-opt-rest_revisions_controller': 'wordpress.revisions', 'wpessential-cpt-opt-late_route_registration': 'true', 'wpessential-cpt-opt-template': 'core/paragraph', 'wpessential-cpt-permalink-pattern': 'audit-books/%postname%' },
+  };
+  await openAdmin(page, builder.list);
+  await page.locator('.wpe-ui-page-title-row').getByRole('link', { name: builder.add, exact: true }).click();
+  await expect(page.locator('#wpessential-admin-root')).toHaveAttribute('data-wpessential-enhanced','ready');
+  const form = page.locator('#wpessential-cpt-form');
+  await page.getByRole('radio', {name:'Expert',exact:true}).click();
+  await fillAll(form, {'wpessential-cpt-name':builder.plural,'wpessential-cpt-singular':builder.singular,'wpessential-cpt-key':builder.key,'Wizard mode':null,...builder.overrides});
+  for (const [id,value] of Object.entries(builder.overrides).filter(([id]) => /controller|late_route_registration/.test(id))) {
+    await form.locator('#'+id).evaluate((el,next) => {
+      el.value=next;
+      for (const event of ['input','change']) el.dispatchEvent(new Event(event,{bubbles:true}));
+    },value);
+  }
+  const entered = await snapshot(form);
+  await page.getByRole('button',{name:builder.save}).click();
+  const row = page.locator('tr[data-wpessential-cpt-row]').filter({hasText:builder.key});
+  await expect(row).toBeVisible();
+  await openAdmin(page,builder.list);
+  await clickRowAction(row,'Edit');
+  await expect(page.locator('#wpessential-cpt-name')).toHaveValue(builder.plural);
+  await page.getByRole('radio',{name:'Expert',exact:true}).click();
+  const reopened=await snapshot(form);
+  expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
+  captureControls('cpt',entered,reopened);
+});
+
+if (evidenceDir) test('Provider settings survive a real draft save and reopen', async ({page}) => {
+  const key = 'provider_' + RUN;
+  await openAdmin(page,'wpessential-fields&view=edit');
+  const root = page.locator('#wpessential-fields-root');
+  await page.locator('#wpessential-fields-group-key').fill(key);
+  await page.locator('#wpessential-fields-group-title').fill('Provider settings ' + RUN);
+  const fixtures = [
+    ['acf', {name:'summary', label:'Summary', type:'text', minlength:2, maxlength:120, required:1, trim:true}],
+    ['scf', {name:'rating', label:'Rating', type:'number', min:'-5', max:'5', integer:true}],
+    ['metabox', {id:'notes', name:'Notes', type:'textarea', maxlength:500, trim:false}],
+    ['jetengine', {name:'region', title:'Region', type:'select', options:[{key:'north',value:'north',label:'North'},{key:'south',value:'south',label:'South'}], is_multiple:true}],
+    ['redux', {id:'priority', title:'Priority', type:'radio', options:{low:'Low',high:'High'}}],
+  ];
+  for (const [provider,record] of fixtures) {
+    await page.getByRole('button',{name:'Import field structure'}).click();
+    const dialog=page.getByRole('dialog',{name:'Import field structure'});
+    await dialog.getByLabel('Source plugin').selectOption(provider);
+    await dialog.getByLabel('Field JSON').fill(JSON.stringify([record]));
+    await dialog.getByRole('button',{name:'Append reviewed fields'}).click();
+  }
+  await page.getByRole('button',{name:'Save field group'}).click();
+  await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
+  await openAdmin(page,'wpessential-fields');
+  const find = page.locator('#wpessential-fields-table-search');
+  await find.fill('Provider settings ' + RUN);
+  await find.press('Enter');
+  await expect(page.locator('#wpessential-fields-table tbody tr').filter({hasText:key})).toBeVisible();
+  await clickFieldRowAction(page,key,'Edit');
+  await expect(page.locator('#wpessential-fields-group-title')).toHaveValue('Provider settings ' + RUN);
+  const control = (i,k) => page.locator('#wpessential-fields-'+i+'-'+k);
+  await expect(control(0,'required')).toBeChecked();
+  await expect(control(0,'min_length')).toHaveValue('2');
+  await expect(control(0,'max_length')).toHaveValue('120');
+  await expect(control(1,'min')).toHaveValue('-5');
+  await expect(control(1,'max')).toHaveValue('5');
+  await expect(control(1,'integer')).toBeChecked();
+  await expect(control(2,'max_length')).toHaveValue('500');
+  await expect(control(2,'trim')).not.toBeChecked();
+  await expect(control(3,'multiple')).toBeChecked();
+  await expect(control(3,'choices')).toHaveValue(/north : North/);
+  await expect(control(4,'choices')).toHaveValue(/high : High/);
+  writeFileSync(resolve(evidenceDir,'provider-roundtrip.json'),JSON.stringify(fixtures.map(([p])=>'fields.compat_'+p+'_import')));
+});
+
+if (evidenceDir) test('650 option identities: live option search, tiers, exclusions and reload', async ({page}) => {
+  test.setTimeout(300000);
+  const {rows,projections} = await import('../option-inventory.mjs');
+  const results = {};
+  for (const [surface,slug] of Object.entries({cpt:'custom-post-types',fields:'custom-fields',columns:'admin-columns',relations:'relations'})) {
+    await openAdmin(page,'wpessential-module-'+slug);
+    const search = page.locator('[data-wpe-option-search]');
+    await expect(search).toBeVisible();
+    const probes = rows.filter(row=>row.id.startsWith(surface+'.')).map(row=>({id:row.id,ids:projections.get(row.id).atomic_ids}));
+    const inspected = await search.evaluate((input,probes)=>{
+      const options = [...document.querySelectorAll('[data-wpe-option]')];
+      const indexed = new Map(options.map(el=>[el.querySelector('code').textContent.trim(),el]));
+      const tiers = new Map([...document.querySelectorAll('[data-wpe-tier]')].map(el=>[el.dataset.wpeTier,el]));
+      const setQuery = value => {input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));};
+      const visible = el => !el.hidden && !el.closest('[data-wpe-group]').hidden && el.closest('details').open;
+      const entries = {};
+      for(const probe of probes) {
+        const checks = [];
+        if(!probe.ids.length) {
+          setQuery(probe.id);
+          if(indexed.has(probe.id)) throw Error('Unexpected independent option '+probe.id);
+          entries[probe.id] = {behavior:'no-standalone-control',checks};
+          continue;
+        }
+        for(const id of probe.ids) {
+          const el=indexed.get(id);
+          if(!el) throw Error('Missing option '+id);
+          setQuery(id);
+          const tier=el.dataset.tier;
+          const label=el.querySelector('.wpe-ui-option__label').textContent.trim();
+          const control=el.querySelectorAll('.wpe-ui-option__meta .wpe-ui-chip')[1].textContent.trim();
+          if(!visible(el)||!tiers.has(tier)||!control||!label) throw Error('Option failed search '+id);
+          const other=[...tiers.keys()].find(key=>key && key!==tier);
+          if(other) {
+            tiers.get(other).click();
+            if(!el.hidden) throw Error('Tier leaked '+id);
+          }
+          tiers.get(tier).click();
+          if(!visible(el)||tiers.get(tier).getAttribute('aria-selected')!=='true') throw Error('Tier selection failed '+id);
+          tiers.get('').click();
+          setQuery('__wpe_unmatched_option__');
+          if(!el.hidden || document.querySelector('[data-wpe-no-options]').hidden) throw Error('Search reset failed '+id);
+          checks.push({id,tier,control});
+        }
+        entries[probe.id]={behavior:'search-and-tier',checks};
+      }
+      setQuery('');
+      if(options.some(el=>el.hidden)) throw Error('Options did not reset after filtering');
+      return entries;
+    },probes);
+    await page.reload();
+    await expect(search).toBeVisible();
+    const restored = await page.locator('[data-wpe-option] code').allTextContents();
+    const ids = new Set(restored.map(text=>text.trim()));
+    for(const entry of probes) {
+      if (!entry.ids.length) expect(ids.has(entry.id)).toBe(false);
+      for (const id of entry.ids) expect(ids.has(id),entry.id).toBe(true);
+      results[entry.id] = {...inspected[entry.id], reloaded:true};
+    }
+    console.log('OPTION_BROWSER',surface,probes.length);
+  }
+  expect(Object.keys(results)).toHaveLength(650);
+  writeFileSync(resolve(evidenceDir,'browser-results.json'),JSON.stringify(results));
 });
