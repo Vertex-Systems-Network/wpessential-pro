@@ -4,14 +4,7 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const dir = process.argv[2];
-const inventory = readFileSync(new URL('../../docs/ADMIN-OPTION-RECHECK.md', import.meta.url),'utf8');
-const rows = inventory.split('\n').filter(line => /^\| (fields|columns|relations)\./.test(line)).map(line => {
-  const [,id,kind,canonical,notes] = line.split('|').map(text => text.trim());
-  return {id,kind,canonical,notes};
-});
-for (const id of ["cpt.compat.import_cpt_ui","cpt.editor.template_lock","cpt.expert.meta_box_callback","cpt.rest.controller","cpt.rest.autosave_controller","cpt.rest.revisions_controller","cpt.rest.late_route_registration","cpt.soft.labels_autogenerate","cpt.soft.effective_args_preview","cpt.soft.url_preview","cpt.supports.custom_fields","cpt.supports.page_attributes","cpt.supports.post_formats","cpt.supports.feature_args","cpt.urls.rewrite_enabled","cpt.urls.rewrite_slug"]) rows.push({id,kind:'CPT',canonical:id,notes:'Free expert editor'});
-assert.equal(rows.length,650);
-assert.equal(new Set(rows.map(row=>row.id)).size,650);
+import {rows, projections} from './option-inventory.mjs';
 // Read the actual Free registry inside the paired WordPress process. The
 // source projections live outside the distributable and are read on the host.
 const cli = String.raw`
@@ -34,17 +27,6 @@ const response = execFileSync('npx',['--yes','@wordpress/env@12.1.0','run','cli'
 const capture = response.match(/WPE_REGISTRY_START([A-Za-z0-9+/=]+)WPE_REGISTRY_END/);
 assert.ok(capture,'No WordPress option registry response');
 const registry = JSON.parse(Buffer.from(capture[1],'base64').toString());
-const projections = new Map();
-const read = file => JSON.parse(readFileSync(join(process.env.WPE_FREE_ROOT,file),'utf8'));
-for (const name of ['cpt','fields','columns','relations']) {
-  const projection = read('config/product/option-contracts/'+name+'.json').source_projection;
-  const entries = projection.entries ?? projection.entry_files.flatMap(file => {
-    assert.match(file,/^config\/product\/option-contract-projections\/[a-z-]+\/[a-z0-9-]+\.json$/);
-    const part = read(file);
-    return Array.isArray(part) ? part : part.entries;
-  });
-  for (const item of entries) projections.set(item.source_id,item);
-}
 const registryTotals = { registered:0, nonAtomic:0 };
 for (const row of rows) {
   const surface = row.id.split('.')[0];
@@ -86,12 +68,16 @@ for (const row of rows) {
   if (controls['columns-verified']?.includes(row.id)) matches.push(['columns',row.id]);
   if (controls['provider-roundtrip']?.includes(row.id)) matches.push(['imported settings','saved and reopened']);
   const preview = controls['provider-previews']?.some(p=>row.id==='fields.compat_'+p+'_import');
+  if (controls['provider-roundtrip']?.length===5 && ['validation_min_length','validation_max_length','validation_min','validation_max','choices_static'].includes(row.id.replace('fields.behavior.',''))) matches.push(['imported settings','advanced provider assertions']);
+  row.browser = controls['browser-results']?.[row.id];
+  if (row.browser) assert.deepEqual(row.browser.checks,row.runtime,'UI and runtime disagree on '+row.id);
   row.evidence = matches;
-  row.outcome = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
-  totals[row.outcome]=(totals[row.outcome]??0)+1;
+  row.persistence = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
+  totals[row.persistence]=(totals[row.persistence]??0)+1;
 }
 writeFileSync(join(dir,'results.json'),JSON.stringify({registryTotals,totals,rows},null,2));
+assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
-console.log('MATCHED_IDS',rows.filter(x=>x.outcome!=='unverified').map(x=>x.id).join(','));
+console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
 for (const key of ['relations','columns','columns-verified','cpt','provider-previews','provider-roundtrip','fields-text']) assert.ok(controls[key]?.length, 'Missing runtime capture '+key);
 assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,18);

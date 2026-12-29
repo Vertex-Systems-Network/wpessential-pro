@@ -642,3 +642,68 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   await expect(control(4,'choices')).toHaveValue(/high : High/);
   writeFileSync(resolve(evidenceDir,'provider-roundtrip.json'),JSON.stringify(fixtures.map(([p])=>'fields.compat_'+p+'_import')));
 });
+
+if (evidenceDir) test('650 option identities: live option search, tiers, exclusions and reload', async ({page}) => {
+  test.setTimeout(300000);
+  const {rows,projections} = await import('../option-inventory.mjs');
+  const results = {};
+  for (const [surface,slug] of Object.entries({cpt:'custom-post-types',fields:'custom-fields',columns:'admin-columns',relations:'relations'})) {
+    await openAdmin(page,'wpessential-module-'+slug);
+    const search = page.locator('[data-wpe-option-search]');
+    await expect(search).toBeVisible();
+    const probes = rows.filter(row=>row.id.startsWith(surface+'.')).map(row=>({id:row.id,ids:projections.get(row.id).atomic_ids}));
+    const inspected = await search.evaluate((input,probes)=>{
+      const options = [...document.querySelectorAll('[data-wpe-option]')];
+      const indexed = new Map(options.map(el=>[el.querySelector('code').textContent.trim(),el]));
+      const tiers = new Map([...document.querySelectorAll('[data-wpe-tier]')].map(el=>[el.dataset.wpeTier,el]));
+      const setQuery = value => {input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));};
+      const visible = el => !el.hidden && !el.closest('[data-wpe-group]').hidden && el.closest('details').open;
+      const entries = {};
+      for(const probe of probes) {
+        const checks = [];
+        if(!probe.ids.length) {
+          setQuery(probe.id);
+          if(indexed.has(probe.id)) throw Error('Unexpected independent option '+probe.id);
+          entries[probe.id] = {behavior:'no-standalone-control',checks};
+          continue;
+        }
+        for(const id of probe.ids) {
+          const el=indexed.get(id);
+          if(!el) throw Error('Missing option '+id);
+          setQuery(id);
+          const tier=el.dataset.tier;
+          const label=el.querySelector('.wpe-ui-option__label').textContent.trim();
+          const control=el.querySelectorAll('.wpe-ui-option__meta .wpe-ui-chip')[1].textContent.trim();
+          if(!visible(el)||!tiers.has(tier)||!control||!label) throw Error('Option failed search '+id);
+          const other=[...tiers.keys()].find(key=>key && key!==tier);
+          if(other) {
+            tiers.get(other).click();
+            if(!el.hidden) throw Error('Tier leaked '+id);
+          }
+          tiers.get(tier).click();
+          if(!visible(el)||tiers.get(tier).getAttribute('aria-selected')!=='true') throw Error('Tier selection failed '+id);
+          tiers.get('').click();
+          setQuery('__wpe_unmatched_option__');
+          if(!el.hidden || document.querySelector('[data-wpe-no-options]').hidden) throw Error('Search reset failed '+id);
+          checks.push({id,tier,control});
+        }
+        entries[probe.id]={behavior:'search-and-tier',checks};
+      }
+      setQuery('');
+      if(options.some(el=>el.hidden)) throw Error('Options did not reset after filtering');
+      return entries;
+    },probes);
+    await page.reload();
+    await expect(search).toBeVisible();
+    const restored = await page.locator('[data-wpe-option] code').allTextContents();
+    const ids = new Set(restored.map(text=>text.trim()));
+    for(const entry of probes) {
+      if (!entry.ids.length) expect(ids.has(entry.id)).toBe(false);
+      for (const id of entry.ids) expect(ids.has(id),entry.id).toBe(true);
+      results[entry.id] = {...inspected[entry.id], reloaded:true};
+    }
+    console.log('OPTION_BROWSER',surface,probes.length);
+  }
+  expect(Object.keys(results)).toHaveLength(650);
+  writeFileSync(resolve(evidenceDir,'browser-results.json'),JSON.stringify(results));
+});
