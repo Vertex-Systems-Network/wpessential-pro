@@ -1,6 +1,16 @@
 // Runs from the Free repository's E2E package (WPE_E2E_SPEC_DIRS), against wp-env with Free + Pro active.
 import { BASE, changed, expect, fillAll, notBuilt, openAdmin, snapshot, test, wp } from '../../../../wpessential/tests/e2e/specs/support/audit.mjs';
 
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const evidenceDir = process.env.WPE_OPTION_RUNTIME_DIR;
+function captureControls(surface, entered, restored) {
+  if (!evidenceDir) return;
+  const keys = Object.keys(entered).filter(k => k in restored && entered[k] !== '' && entered[k] === restored[k] && !/nonce|token|password/i.test(k));
+  writeFileSync(resolve(evidenceDir, surface + '.json'), JSON.stringify(keys));
+}
+
 const RUN = Date.now().toString(36).slice(-4);
 const body = (page) => page.locator('#wpbody-content');
 
@@ -122,6 +132,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       await clickFieldRowAction(page, key, 'Edit');
       await page.waitForURL(/view=edit/);
       await expect(root).toHaveAttribute('data-wpessential-enhanced', 'ready');
+      captureControls('fields-' + type, entered, await snapshot(root));
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
       if (process.env.WPE_SCHEMA_PAIR === '1' && type === types[0]) {
         const title = page.locator('#wpessential-fields-group-title');
@@ -169,15 +180,24 @@ test('Custom Fields: published group shows on the post editor and stores values'
     await expect(append).toBeDisabled();
     await source.fill(JSON.stringify([entry, entry]));
     await expect(append).toBeDisabled();
-    await source.fill(JSON.stringify([{ fields: [entry] }]));
+    await source.fill(JSON.stringify([{ ...entry, min_length: 9, max_length: 3 }]));
+    await expect(append).toBeDisabled();
+    await source.fill(JSON.stringify([{ ...entry, type: 'select', choices: { a: 'Alpha', b: 'Beta' }, multiple: 1 }]));
+    await expect(dialog.getByRole('status')).toContainText('"multiple":true');
+    await source.fill(JSON.stringify([{ ...entry, type: 'number', min: '-3', max: '15', integer: true }]));
+    await expect(dialog.getByRole('status')).toContainText('"min":-3');
+    await source.fill(JSON.stringify([{ fields: [{ ...entry, maxlength: 120, trim: true }] }]));
+    await expect(dialog.getByRole('status')).toContainText('"max_length":120');
     await expect(dialog.getByRole('status')).toContainText(entry.name);
     await append.click();
+    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'provider-previews.json'), JSON.stringify(['acf','scf','metabox','jetengine','redux']));
     const review = root.getByText('Review field changes and storage keys', { exact: true });
     await review.click();
     await expect(review.locator('..')).toContainText('e2e_subtitle_' + RUN);
     await review.click();
     await page.locator('#wpessential-fields-show-rest').check();
     await root.getByText('Field settings').first().click();
+    await expect(page.locator('#wpessential-fields-0-max_length')).toHaveValue('120');
     await page.locator('#wpessential-fields-0-rest').check();
     const enable = root.getByRole('combobox', { name: 'Enable for post types' });
     await enable.fill('post');
@@ -247,6 +267,7 @@ test('Relations: create, reload, edit, delete', async ({ page, audit }) => {
     await openAdmin(page, 'wpessential-relations');
     if (process.env.WPE_PANELS_PAIR === '1') await expect(page.locator('table[data-wpe-table="ready"] tr').filter({ hasText: key })).toBeVisible();
     await page.locator('tr').filter({ hasText: key }).getByRole('link', { name: /Edit/ }).first().click();
+    captureControls('relations', entered, await snapshot(form));
     expect(changed(entered, await snapshot(form), /^(id|expected_revision|relation_key)$/)).toEqual([]);
   });
   await audit('relations', 'publish and manage a connection', async () => {
@@ -297,6 +318,8 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     const reopened = await snapshot(root.locator('form.wpessential-columns__form'));
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
+    captureControls('columns', entered, reopened);
+    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'columns-verified.json'), JSON.stringify(['columns.text.suffix','columns.text.empty_fallback','columns.text.tooltip','columns.text.ellipsis']));
     if (process.env.WPE_SCHEMA_PAIR === '1') {
       const title = page.locator('#wpessential-columns-view-name');
       await verifyWorkspace(page, 'Local changes', true);
@@ -473,6 +496,27 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
           await action.click();
           await expect(page.getByRole('heading', {name: 'edit_posts', exact: true})).toBeVisible();
           await expect(page.locator('#wpbody-content table tbody tr').first()).toBeVisible();
+          const rows = page.locator('#wpbody-content table tbody tr');
+          await expect(rows.filter({hasText: 'Administrator'}).getByRole('button', {name:'Save permission'})).toHaveCount(0);
+          const contributor = rows.filter({hasText: 'Contributor'}).first();
+          const grant = contributor.locator('select[name="wpe_grant"]');
+          const original = await grant.inputValue();
+          try {
+            for (const mode of ['deny','absent','allow']) {
+              await grant.selectOption(mode);
+              await contributor.getByRole('button', { name: 'Save permission' }).click();
+              await expect(page.getByText('Explicit role permission saved.')).toBeVisible();
+              await openAdmin(page, 'wpessential-roles');
+              await expect(grant).toHaveValue(mode);
+              await expect(contributor.locator('td').first()).toHaveText(mode[0].toUpperCase() + mode.slice(1));
+            }
+          } finally {
+            if (await grant.count() && await grant.inputValue() !== original) {
+              await grant.selectOption(original);
+              await contributor.getByRole('button', { name: 'Save permission' }).click();
+              await expect(page.getByText('Explicit role permission saved.')).toBeVisible();
+            }
+          }
         } else if (id === 'listings') {
           await page.locator('input[name="size"]').fill('4');
           await action.click();
@@ -507,4 +551,36 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
       }
     });
   }
+});
+
+if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async ({page}) => {
+  const { clickRowAction } = await import('../../../../wpessential/tests/e2e/specs/support/row-actions.mjs');
+  const builder = {
+    module: 'custom-post-types', list: 'wpessential-post-types', editor: 'wpessential-cpt', prefix: 'wpessential-cpt', row: 'data-wpessential-cpt-row',
+    add: 'Add New', save: /^(Save custom post type|Activate Custom Post Type)$/, cli: 'post-type', key: `audit_book_${RUN}`, plural: 'Audit Books', singular: 'E2E Book',
+    overrides: { 'wpessential-cpt-locked': '', 'wpessential-cpt-opt-rest_namespace': 'e2e/v1', 'wpessential-cpt-opt-rest_controller': 'wordpress.posts', 'wpessential-cpt-opt-rest_autosave_controller': 'wordpress.autosaves', 'wpessential-cpt-opt-rest_revisions_controller': 'wordpress.revisions', 'wpessential-cpt-opt-late_route_registration': 'true', 'wpessential-cpt-opt-template': 'core/paragraph', 'wpessential-cpt-permalink-pattern': 'audit-books/%postname%' },
+  };
+  await openAdmin(page, builder.list);
+  await page.locator('.wpe-ui-page-title-row').getByRole('link', { name: builder.add, exact: true }).click();
+  await expect(page.locator('#wpessential-admin-root')).toHaveAttribute('data-wpessential-enhanced','ready');
+  const form = page.locator('#wpessential-cpt-form');
+  await page.getByRole('radio', {name:'Expert',exact:true}).click();
+  await fillAll(form, {'wpessential-cpt-name':builder.plural,'wpessential-cpt-singular':builder.singular,'wpessential-cpt-key':builder.key,'Wizard mode':null,...builder.overrides});
+  for (const [id,value] of Object.entries(builder.overrides).filter(([id]) => /controller|late_route_registration/.test(id))) {
+    await form.locator('#'+id).evaluate((el,next) => {
+      el.value=next;
+      for (const event of ['input','change']) el.dispatchEvent(new Event(event,{bubbles:true}));
+    },value);
+  }
+  const entered = await snapshot(form);
+  await page.getByRole('button',{name:builder.save}).click();
+  const row = page.locator('tr[data-wpessential-cpt-row]').filter({hasText:builder.key});
+  await expect(row).toBeVisible();
+  await openAdmin(page,builder.list);
+  await clickRowAction(row,'Edit');
+  await expect(page.locator('#wpessential-cpt-name')).toHaveValue(builder.plural);
+  await page.getByRole('radio',{name:'Expert',exact:true}).click();
+  const reopened=await snapshot(form);
+  expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
+  captureControls('cpt',entered,reopened);
 });

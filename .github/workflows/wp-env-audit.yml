@@ -126,10 +126,24 @@ jobs:
           WPE_PANELS_PAIR: ${{ (matrix.suite == 'panels' || matrix.suite == 'admin') && '1' || '0' }}
           WPE_BUILDER_PAIR: ${{ (matrix.suite == 'builder' || (matrix.suite == 'panels' || matrix.suite == 'admin')) && '1' || '0' }}
           WPE_SCHEMA_PAIR: ${{ matrix.suite != 'default' && '1' || '0' }}
+          WPE_OPTION_RUNTIME_DIR: ${{ matrix.suite == 'admin' && format('{0}/option-runtime', github.workspace) || '' }}
           WPE_E2E_SPEC_DIRS: ${{ github.workspace }}/tests/e2e/specs
           WPE_E2E_WP_CLI: npx --yes @wordpress/env@12.1.0 run cli wp
           WPE_E2E_WP_ENV_DIR: ${{ github.workspace }}
-        run: npx playwright test -c playwright.wp-env.config.mjs
+        run: |
+          if [ -n "$WPE_OPTION_RUNTIME_DIR" ]; then mkdir -p "$WPE_OPTION_RUNTIME_DIR"; fi
+          npx playwright test -c playwright.wp-env.config.mjs
+
+      - name: Reconcile 650 IDs with browser evidence
+        if: ${{ !cancelled() && matrix.suite == 'admin' }}
+        run: node "${{ github.workspace }}/tests/e2e/option-evidence.mjs" "${{ github.workspace }}/option-runtime"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && matrix.suite == 'admin' }}
+        with:
+          name: option-runtime-${{ github.run_id }}
+          path: option-runtime/results.json
+          if-no-files-found: error
 
       - name: Report
         if: ${{ !cancelled() }}

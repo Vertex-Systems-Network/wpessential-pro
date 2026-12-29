@@ -671,7 +671,53 @@ async function openValues( config: NonNullable< Bootstrap[ 'values' ] >, group: 
 
 // Import schema identities only. Provider callbacks, HTML, values, permissions,
 // conditional logic and storage settings must never become executable input.
+function providerSettings( item: JsonObject, type: string ): JsonObject {
+	const settings: JsonObject = {};
+	const flag = ( key: string, raw: unknown ): void => {
+		if ( raw === undefined || raw === '' ) return;
+		if ( [ true, 1, '1', 'true', 'yes' ].includes( raw as string ) ) settings[ key ] = true;
+		else if ( [ false, 0, '0', 'false', 'no' ].includes( raw as string ) ) settings[ key ] = false;
+		else throw new Error( 'Invalid boolean for ' + key );
+	};
+	const bounds = ( low: string, high: string, lower: unknown, upper: unknown, length = false ): void => {
+		for ( const [ name, value ] of Object.entries( { [ low ]: lower, [ high ]: upper } ) ) {
+			if ( value === undefined || value === null || value === '' ) continue;
+			if ( typeof value !== 'number' && ( typeof value !== 'string' || ! /^-?\d+(?:\.\d+)?$/.test( value ) ) ) throw new Error( 'Invalid ' + name );
+			const n = Number( value );
+			if ( ! Number.isFinite( n ) || Math.abs( n ) > Number.MAX_SAFE_INTEGER || ( length && ( n < 0 || ! Number.isInteger( n ) ) ) ) throw new Error( 'Invalid ' + name );
+			settings[ name ] = n;
+		}
+		if ( Number( settings[ low ] ) > Number( settings[ high ] ) ) throw new Error( 'Minimum exceeds maximum.' );
+	};
+	flag( 'required', item.required ?? item.is_required );
+	if ( type === 'text' || type === 'textarea' ) {
+		bounds( 'min_length', 'max_length', item.min_length ?? item.minlength, item.max_length ?? item.maxlength, true );
+		flag( 'trim', item.trim );
+	}
+	if ( type === 'number' || type === 'range' ) {
+		bounds( 'min', 'max', item.min, item.max );
+		flag( 'integer', item.integer );
+	}
+	if ( type === 'select' || type === 'radio' ) {
+		const choices = item.choices ?? item.options;
+		if ( ! isObject( choices ) && ! Array.isArray( choices ) ) throw new Error( 'Static choices are required.' );
+		const mapped: Record< string, string > = {};
+		for ( const [ name, entry ] of Object.entries( choices ) ) {
+			const value: unknown = isObject( entry ) ? entry.value ?? entry.key : Array.isArray( choices ) ? entry : name;
+			const label: unknown = isObject( entry ) ? entry.label ?? entry.text : entry;
+			if ( typeof value !== 'string' || ! /^[a-zA-Z0-9_-]{1,64}$/.test( value ) || value in mapped ||
+				typeof label !== 'string' || ! label.trim() || label.length > 160 || /[<>\r\n]/.test( label ) ) throw new Error( 'Unsafe or duplicate choice.' );
+			mapped[ value ] = label.trim();
+		}
+		if ( ! Object.keys( mapped ).length || Object.keys( mapped ).length > 100 ) throw new Error( 'Use 1–100 static choices.' );
+		settings.choices = mapped;
+		if ( type === 'select' ) flag( 'multiple', item.multiple ?? item.is_multiple );
+	}
+	return settings;
+}
+
 export function mapProviderFields( raw: unknown, provider: string ): JsonObject[] {
+	if ( ! [ 'acf', 'scf', 'metabox', 'jetengine', 'redux' ].includes( provider ) ) throw new Error( 'Unknown field provider.' );
 	const group: unknown = Array.isArray( raw ) && raw.length === 1 && isObject( raw[ 0 ] ) && Array.isArray( raw[ 0 ].fields ) ? raw[ 0 ] : raw;
 	const items: unknown = isObject( group ) ? group.fields : group;
 	if ( ! Array.isArray( items ) || ! items.length || items.length > 50 ) throw new Error( 'Choose one group with 1–50 fields.' );
@@ -685,9 +731,9 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 		const source = stringValue( item, 'type' );
 		const type = source === 'color_picker' ? 'color' : source;
 		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
-		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'color' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
+		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'radio' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
 		names.add( key );
-		return { uuid: null, key, label, type, settings: {}, show_in_rest: false, rest_schema: 'auto' };
+		return { uuid: null, key, label, type, settings: providerSettings( item, type ), show_in_rest: false, rest_schema: 'auto' };
 	} );
 }
 
@@ -758,7 +804,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 				const dialog = document.createElement( 'dialog' );
 				dialog.setAttribute( 'aria-label', 'Import field structure' );
 				const intro = document.createElement( 'p' );
-				intro.textContent = 'Paste a JSON field list or one group. Only keys, labels and basic types transfer. Reconfigure settings before publishing. No values or callbacks are imported.';
+				intro.textContent = 'Paste a JSON field list or one group. Review keys, labels, types, required flags, bounds and static choices. Reconfigure other rules and permissions before publishing. No values or callbacks are imported.';
 				const provider = document.createElement( 'select' );
 				provider.setAttribute( 'aria-label', 'Source plugin' );
 				for ( const [ id, label ] of Object.entries( { acf: 'ACF', scf: 'Secure Custom Fields', metabox: 'Meta Box', jetengine: 'JetEngine', redux: 'Redux' } ) ) provider.add( new Option( label, id ) );
@@ -790,7 +836,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					apply.disabled = true;
 					try {
 						const candidates = parse();
-						status.textContent = candidates.map( item => [ item.key, item.label, item.type ].join( ' · ' ) ).join( '\n' );
+						status.textContent = candidates.map( item => [ item.key, item.label, item.type, JSON.stringify( item.settings ) ].join( ' · ' ) ).join( '\n' );
 						apply.disabled = ! candidates.length || busy;
 						return candidates;
 					} catch ( error ) {

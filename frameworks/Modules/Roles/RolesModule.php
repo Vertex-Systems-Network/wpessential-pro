@@ -116,6 +116,18 @@ final class RolesModule implements ModuleInterface {
 					),
 					new ManagedAuthorRole(),
 				);
+				$registry->register(
+					new AbilityDescriptor(
+						name: RoleGrantEditor::ABILITY,
+						ownerSurfaceId: RolesReadService::OWNER_SURFACE_ID,
+						capability: RolesReadService::CAPABILITY,
+						mutates: true,
+						channels: [ ExecutionChannel::Ui ],
+						inputSchema: [ 'type' => 'object' ],
+						outputSchema: [ 'type' => 'object' ],
+					),
+					new RoleGrantEditor(),
+				);
 			}
 			( new RolesAdmin( $services ) )->register();
 		}

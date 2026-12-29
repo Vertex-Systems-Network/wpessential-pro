@@ -85,21 +85,51 @@ final readonly class RolesAdmin {
 				echo '<input type="hidden" name="wpe_role_before" value="' . esc_attr( $before ) . '"><button class="button" name="wpe_role_after" value="' . esc_attr( $after ) . '">' . esc_html( $label ) . '</button></form>';
 			}
 		}
+		if ( isset( $_POST['wpe_grant'] ) ) {
+			$role = sanitize_key( wp_unslash( (string) ( $_POST['role'] ?? '' ) ) );
+			$cap = sanitize_key( wp_unslash( (string) ( $_POST['cap'] ?? '' ) ) );
+			$revision = sanitize_key( wp_unslash( (string) ( $_POST['revision'] ?? '' ) ) );
+			$next = sanitize_key( wp_unslash( (string) $_POST['wpe_grant'] ) );
+			check_admin_referer( self::PAGE . ':' . $revision, '_grant_nonce' );
+			$registry = $this->services->get( 'platform.abilities' );
+			if ( ! $registry instanceof \WPEssential\Platform\Abilities\AbilityRegistry ) {
+				throw new \RuntimeException();
+			}
+			$registry->execute( RoleGrantEditor::ABILITY, compact( 'role', 'cap', 'revision', 'next' ), $context );
+			echo '<p role="status">' . esc_html__( 'Explicit role permission saved.', 'wpessential' ) . '</p>';
+		}
 		$catalog = $read->roleCatalog( $context );
 		$key     = isset( $_GET['wpe_cap'] ) && is_string( $_GET['wpe_cap'] ) ? sanitize_key( wp_unslash( $_GET['wpe_cap'] ) ) : 'edit_posts';
 		echo '<p>' . esc_html__( 'Inspect explicit role grants. Individual permissions can depend on the resource, site and other plugins.', 'wpessential' ) . '</p>';
 		echo '<form method="get"><input type="hidden" name="page" value="' . esc_attr( self::PAGE ) . '"><label>' . esc_html__( 'Capability', 'wpessential' ) . ' <select name="wpe_cap">';
-		foreach ( $catalog['capability_registry'] as $entry ) {
-			$name = $entry['key'];
+		$choices = array_unique( array_merge( array_column( $catalog['capability_registry'], 'key' ), RoleGrantEditor::CAPS ) );
+		foreach ( $choices as $name ) {
 			echo '<option value="' . esc_attr( $name ) . '"' . selected( $key, $name, false ) . '>' . esc_html( $name ) . '</option>';
 		}
 		echo '</select></label> <button class="button button-primary">' . esc_html__( 'Inspect impact', 'wpessential' ) . '</button></form>';
 		$impact = $read->capabilityImpact( $key, $context );
-		echo '<h2>' . esc_html( $key ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'wpessential' ) . '</th><th>' . esc_html__( 'Explicit setting', 'wpessential' ) . '</th></tr></thead><tbody>';
+		echo '<h2>' . esc_html( $key ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'wpessential' ) . '</th><th>' . esc_html__( 'Explicit setting', 'wpessential' ) . '</th><th>' . esc_html__( 'Change for all users of this role', 'wpessential' ) . '</th></tr></thead><tbody>';
 		foreach ( $catalog['roles'] as $role ) {
 			$value = $role['capabilities'][ $key ] ?? null;
 			$label = $value === null ? __( 'Absent', 'wpessential' ) : ( $value ? __( 'Allow', 'wpessential' ) : __( 'Deny', 'wpessential' ) );
-			echo '<tr><th scope="row">' . esc_html( $role['name'] ) . '</th><td>' . esc_html( $label ) . '</td></tr>';
+			echo '<tr><th scope="row">' . esc_html( $role['name'] ) . '</th><td>' . esc_html( $label ) . '</td><td>';
+			$slug = $role['key'];
+			if ( RoleGrantEditor::allowed( $slug, $key ) ) {
+				$revision = RoleGrantEditor::fingerprint( $slug, $key );
+				echo '<form method="post">';
+				echo '<input type="hidden" name="_grant_nonce" value="' . esc_attr( wp_create_nonce( self::PAGE . ':' . $revision ) ) . '">';
+				foreach ( [ 'role' => $slug, 'cap' => $key, 'revision' => $revision ] as $name => $val ) {
+					echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $val ) . '">';
+				}
+				echo '<select name="wpe_grant" aria-label="' . esc_attr( $role['name'] . ' ' . $key ) . '">';
+				foreach ( [ 'allow' => __( 'Allow', 'wpessential' ), 'deny' => __( 'Deny', 'wpessential' ), 'absent' => __( 'Absent', 'wpessential' ) ] as $mode => $title ) {
+					echo '<option value="' . esc_attr( $mode ) . '"' . selected( $mode, $value === null ? 'absent' : ( $value ? 'allow' : 'deny' ), false ) . '>' . esc_html( $title ) . '</option>';
+				}
+				echo '</select> <button class="button">' . esc_html__( 'Save permission', 'wpessential' ) . '</button></form>';
+			} else {
+				echo esc_html__( 'Read only', 'wpessential' );
+			}
+			echo '</td></tr>';
 		}
 		echo '</tbody></table>';
 		foreach ( $impact['caveats'] as $note ) {
