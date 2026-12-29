@@ -292,6 +292,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     });
     const card = root.locator('details.wpessential-columns__layout').first();
     await card.evaluate(node => { node.open = true; });
+    await card.getByLabel('Maximum text characters').fill('47');
     await card.getByLabel('Empty cell text').fill('No data');
     await card.getByLabel('Text suffix').fill(' kg');
     await card.getByLabel('Show ellipsis for shortened text').uncheck();
@@ -313,6 +314,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     const columns = (values) => Object.entries(values).filter(([key]) => /-\d+$/.test(key)).map(([key, value]) => `${key.replace(/-\d+$/, '')}=${value}`);
     const card = root.locator('details.wpessential-columns__layout').first();
     await card.evaluate(node => { node.open = true; });
+    await expect(card.getByLabel('Maximum text characters')).toHaveValue('47');
     await expect(card.getByLabel('Empty cell text')).toHaveValue('No data');
     await expect(card.getByLabel('Text suffix')).toHaveValue(' kg');
     await expect(card.getByLabel('Show ellipsis for shortened text')).not.toBeChecked();
@@ -321,7 +323,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
     captureControls('columns', entered, reopened);
-    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'columns-verified.json'), JSON.stringify(['columns.text.suffix','columns.text.empty_fallback','columns.text.tooltip','columns.text.ellipsis']));
+    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'columns-verified.json'), JSON.stringify(['columns.text.truncate','columns.text.suffix','columns.text.empty_fallback','columns.text.tooltip','columns.text.ellipsis']));
     if (process.env.WPE_SCHEMA_PAIR === '1') {
       const title = page.locator('#wpessential-columns-view-name');
       await verifyWorkspace(page, 'Local changes', true);
@@ -619,6 +621,9 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
     await dialog.getByLabel('Field JSON').fill(JSON.stringify([record]));
     await dialog.getByRole('button',{name:'Append reviewed fields'}).click();
   }
+  const instructions = root.locator('textarea[data-wpessential-fields-field="instructions"][data-wpessential-fields-index="0"]');
+  const help = 'Review summary ' + RUN;
+  await instructions.fill(help);
   await page.getByRole('button',{name:'Save field group'}).click();
   await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
   await openAdmin(page,'wpessential-fields');
@@ -629,6 +634,8 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   await clickFieldRowAction(page,key,'Edit');
   await expect(page.locator('#wpessential-fields-group-title')).toHaveValue('Provider settings ' + RUN);
   const control = (i,k) => page.locator('#wpessential-fields-'+i+'-'+k);
+  await expect(instructions).toHaveValue(help);
+  writeFileSync(resolve(evidenceDir,'field-instructions.json'), JSON.stringify(['fields.field.instructions']));
   await expect(control(0,'required')).toBeChecked();
   await expect(control(0,'min_length')).toHaveValue('2');
   await expect(control(0,'max_length')).toHaveValue('120');

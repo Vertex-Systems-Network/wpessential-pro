@@ -65,6 +65,7 @@ for (const row of rows) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
+  if (controls['field-instructions']?.includes(row.id)) matches.push(['fields', 'reopened description']);
   if (controls['columns-verified']?.includes(row.id)) matches.push(['columns',row.id]);
   if (controls['provider-roundtrip']?.includes(row.id)) matches.push(['imported settings','saved and reopened']);
   const preview = controls['provider-previews']?.some(p=>row.id==='fields.compat_'+p+'_import');
@@ -75,9 +76,13 @@ for (const row of rows) {
   row.persistence = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
 
 }
+assert.deepEqual(controls['field-instructions'], ['fields.field.instructions']);
+assert.ok(controls['columns-verified'].includes('columns.text.truncate'));
+const restoredControlKeys = Object.fromEntries(Object.entries(controls).filter(([key]) =>
+  ['cpt','columns','relations'].includes(key) || /^fields-/.test(key)));
 const {totals, review} = reconcile(rows);
 console.log('OPTION_REVIEW',JSON.stringify(review));
-writeFileSync(join(dir,'results.json'),JSON.stringify({registryTotals,totals,review,rows},null,2));
+writeFileSync(join(dir,'results.json'),JSON.stringify({registryTotals,totals,review,restoredControlKeys,rows},null,2));
 assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
 console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
