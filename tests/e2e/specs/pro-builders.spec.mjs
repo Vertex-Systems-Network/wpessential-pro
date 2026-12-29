@@ -501,6 +501,7 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
           const contributor = rows.filter({hasText: 'Contributor'}).first();
           const grant = contributor.locator('select[name="wpe_grant"]');
           const original = await grant.inputValue();
+          const stale = await contributor.locator('form').evaluate(form=>Object.fromEntries(new FormData(form)));
           try {
             for (const mode of ['deny','absent','allow']) {
               await grant.selectOption(mode);
@@ -508,6 +509,17 @@ test('Standalone Pro screens use the active site and current user', async ({ pag
               await expect(page.getByText('Explicit role permission saved.')).toBeVisible();
               await openAdmin(page, 'wpessential-roles');
               await expect(grant).toHaveValue(mode);
+              if (mode === 'deny' && original !== mode) {
+                const rejected = await page.request.post(page.url(), { form: { ...stale, wpe_grant: 'allow' } });
+                expect(await rejected.text()).toContain('This request could not be completed');
+                await page.reload();
+                await expect(grant).toHaveValue('deny');
+                await contributor.getByRole('button', {name:'Restore previous permission'}).click();
+                await expect(grant).toHaveValue(original);
+                await grant.selectOption('deny');
+                await contributor.getByRole('button',{name:'Save permission'}).click();
+                await expect(page.getByText('Explicit role permission saved.')).toBeVisible();
+              }
               await expect(contributor.locator('td').first()).toHaveText(mode[0].toUpperCase() + mode.slice(1));
             }
           } finally {
@@ -583,4 +595,44 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   const reopened=await snapshot(form);
   expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
   captureControls('cpt',entered,reopened);
+});
+
+if (evidenceDir) test('Provider settings survive a real draft save and reopen', async ({page}) => {
+  const key = 'provider_' + RUN;
+  await openAdmin(page,'wpessential-fields&view=edit');
+  const root = page.locator('#wpessential-fields-root');
+  await page.locator('#wpessential-fields-group-key').fill(key);
+  await page.locator('#wpessential-fields-group-title').fill('Provider settings ' + RUN);
+  const fixtures = [
+    ['acf', {name:'summary', label:'Summary', type:'text', minlength:2, maxlength:120, required:1, trim:true}],
+    ['scf', {name:'rating', label:'Rating', type:'number', min:'-5', max:'5', integer:true}],
+    ['metabox', {id:'notes', name:'Notes', type:'textarea', maxlength:500, trim:false}],
+    ['jetengine', {name:'region', title:'Region', type:'select', options:[{key:'north',value:'north',label:'North'},{key:'south',value:'south',label:'South'}], is_multiple:true}],
+    ['redux', {id:'priority', title:'Priority', type:'radio', options:{low:'Low',high:'High'}}],
+  ];
+  for (const [provider,record] of fixtures) {
+    await page.getByRole('button',{name:'Import field structure'}).click();
+    const dialog=page.getByRole('dialog',{name:'Import field structure'});
+    await dialog.getByLabel('Source plugin').selectOption(provider);
+    await dialog.getByLabel('Field JSON').fill(JSON.stringify([record]));
+    await dialog.getByRole('button',{name:'Append reviewed fields'}).click();
+  }
+  await page.getByRole('button',{name:'Save field group'}).click();
+  await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
+  await openAdmin(page,'wpessential-fields');
+  await clickFieldRowAction(page,key,'Edit');
+  await expect(page.locator('#wpessential-fields-group-title')).toHaveValue('Provider settings ' + RUN);
+  const control = (i,k) => page.locator('#wpessential-fields-'+i+'-'+k);
+  await expect(control(0,'required')).toBeChecked();
+  await expect(control(0,'min_length')).toHaveValue('2');
+  await expect(control(0,'max_length')).toHaveValue('120');
+  await expect(control(1,'min')).toHaveValue('-5');
+  await expect(control(1,'max')).toHaveValue('5');
+  await expect(control(1,'integer')).toBeChecked();
+  await expect(control(2,'max_length')).toHaveValue('500');
+  await expect(control(2,'trim')).not.toBeChecked();
+  await expect(control(3,'multiple')).toBeChecked();
+  await expect(control(3,'choices')).toHaveValue(/north : North/);
+  await expect(control(4,'choices')).toHaveValue(/high : High/);
+  writeFileSync(resolve(evidenceDir,'provider-roundtrip.json'),JSON.stringify(fixtures.map(([p])=>'fields.compat_'+p+'_import')));
 });

@@ -89,7 +89,7 @@ final readonly class RolesAdmin {
 			$role = sanitize_key( wp_unslash( (string) ( $_POST['role'] ?? '' ) ) );
 			$cap = sanitize_key( wp_unslash( (string) ( $_POST['cap'] ?? '' ) ) );
 			$revision = sanitize_key( wp_unslash( (string) ( $_POST['revision'] ?? '' ) ) );
-			$next = sanitize_key( wp_unslash( (string) $_POST['wpe_grant'] ) );
+			$next = sanitize_key( wp_unslash( (string) ( $_POST['wpe_restore'] ?? $_POST['wpe_grant'] ) ) );
 			check_admin_referer( self::PAGE . ':' . $revision, '_grant_nonce' );
 			$registry = $this->services->get( 'platform.abilities' );
 			if ( ! $registry instanceof \WPEssential\Platform\Abilities\AbilityRegistry ) {
@@ -115,7 +115,10 @@ final readonly class RolesAdmin {
 			echo '<tr><th scope="row">' . esc_html( $role['name'] ) . '</th><td>' . esc_html( $label ) . '</td><td>';
 			$slug = $role['key'];
 			if ( RoleGrantEditor::allowed( $slug, $key ) ) {
-				$revision = RoleGrantEditor::fingerprint( $slug, $key );
+				$count = 0;
+				$revision = RoleGrantEditor::fingerprint( $slug, $key, $count );
+				$last = get_option( 'wpessential_last_role_grant_v1', [] );
+				echo '<span>' . esc_html( sprintf( __( 'Assigned users: %d', 'wpessential' ), $count ) ) . '</span> ';
 				echo '<form method="post">';
 				echo '<input type="hidden" name="_grant_nonce" value="' . esc_attr( wp_create_nonce( self::PAGE . ':' . $revision ) ) . '">';
 				foreach ( [ 'role' => $slug, 'cap' => $key, 'revision' => $revision ] as $name => $val ) {
@@ -125,7 +128,12 @@ final readonly class RolesAdmin {
 				foreach ( [ 'allow' => __( 'Allow', 'wpessential' ), 'deny' => __( 'Deny', 'wpessential' ), 'absent' => __( 'Absent', 'wpessential' ) ] as $mode => $title ) {
 					echo '<option value="' . esc_attr( $mode ) . '"' . selected( $mode, $value === null ? 'absent' : ( $value ? 'allow' : 'deny' ), false ) . '>' . esc_html( $title ) . '</option>';
 				}
-				echo '</select> <button class="button">' . esc_html__( 'Save permission', 'wpessential' ) . '</button></form>';
+				echo '</select> <button class="button">' . esc_html__( 'Save permission', 'wpessential' ) . '</button>';
+				if ( is_array( $last ) && ( $last['revision'] ?? '' ) === $revision && ( $last['actor'] ?? 0 ) === get_current_user_id() && array_key_exists( 'before', $last ) && $last['before'] !== $value ) {
+					$undo = $last['before'] === null ? 'absent' : ( $last['before'] ? 'allow' : 'deny' );
+					echo ' <button class="button" name="wpe_restore" value="' . esc_attr( $undo ) . '">' . esc_html__( 'Restore previous permission', 'wpessential' ) . '</button>';
+				}
+				echo '</form>';
 			} else {
 				echo esc_html__( 'Read only', 'wpessential' );
 			}

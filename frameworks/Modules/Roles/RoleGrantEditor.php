@@ -41,9 +41,10 @@ final class RoleGrantEditor implements AbilityHandlerInterface {
 		return true;
 	}
 
-	public static function fingerprint( string $role, string $cap ): string {
+	public static function fingerprint( string $role, string $cap, ?int &$count = null ): string {
 		$users = new \WP_User_Query( [ 'role' => $role, 'number' => 1, 'fields' => 'ID', 'count_total' => true ] );
-		return hash( 'sha256', (string) wp_json_encode( [ get_current_blog_id(), $role, $cap, wp_roles()->roles[ $role ] ?? null, $users->get_total() ] ) );
+		$count = (int) $users->get_total();
+		return hash( 'sha256', (string) wp_json_encode( [ get_current_blog_id(), $role, $cap, wp_roles()->roles[ $role ] ?? null, $count ] ) );
 	}
 
 	/** @param array<string,mixed> $input */
@@ -81,7 +82,7 @@ final class RoleGrantEditor implements AbilityHandlerInterface {
 			}
 			update_option( 'wpessential_last_role_grant_v1', [
 				'actor' => get_current_user_id(), 'time' => time(), 'role' => $role, 'cap' => $cap,
-				'before' => $previous, 'after' => $expected,
+				'before' => $previous, 'after' => $expected, 'revision' => self::fingerprint( $role, $cap ),
 			], false );
 			return [ 'role' => $role, 'cap' => $cap, 'next' => $next ];
 		} finally {

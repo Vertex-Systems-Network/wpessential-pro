@@ -15,7 +15,7 @@ In a field group choose **Import field structure**, select the source and paste 
 
 ## Browser evidence
 
-The admin audit publishes results.json for the original 650 IDs. Equal non-empty entered and restored controls are recorded by screen. A preview is separate from saved settings. Unverified rows require independent runtime evidence. The inventory does not certify a provider or a complete lifecycle.
+The paired admin audit reads the plugin registry inside WordPress, follows all 650 source projections and checks for 613 mapped entries and 37 entries without a standalone atomic control. This count tests contract delivery. It does not measure end-to-end behavior. The admin audit publishes results.json for the original 650 IDs. Equal non-empty entered and restored controls are recorded by screen. A preview is separate from saved settings. Unverified rows require independent runtime evidence. The inventory does not certify a provider or a complete lifecycle.
 
 ## fields (500)
 

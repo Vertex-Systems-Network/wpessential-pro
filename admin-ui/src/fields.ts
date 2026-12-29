@@ -671,7 +671,7 @@ async function openValues( config: NonNullable< Bootstrap[ 'values' ] >, group: 
 
 // Import schema identities only. Provider callbacks, HTML, values, permissions,
 // conditional logic and storage settings must never become executable input.
-function providerSettings( item: JsonObject, type: string ): JsonObject {
+function providerSettings( item: JsonObject, type: string, provider: string ): JsonObject {
 	const settings: JsonObject = {};
 	const flag = ( key: string, raw: unknown ): void => {
 		if ( raw === undefined || raw === '' ) return;
@@ -689,6 +689,8 @@ function providerSettings( item: JsonObject, type: string ): JsonObject {
 		}
 		if ( Number( settings[ low ] ) > Number( settings[ high ] ) ) throw new Error( 'Minimum exceeds maximum.' );
 	};
+	// Redux uses an array in "required" to express dependencies, not required input.
+	if ( provider === 'redux' && Array.isArray( item.required ) ) throw new Error( 'Review Redux dependencies before importing this field.' );
 	flag( 'required', item.required ?? item.is_required );
 	if ( type === 'text' || type === 'textarea' ) {
 		bounds( 'min_length', 'max_length', item.min_length ?? item.minlength, item.max_length ?? item.maxlength, true );
@@ -703,8 +705,9 @@ function providerSettings( item: JsonObject, type: string ): JsonObject {
 		if ( ! isObject( choices ) && ! Array.isArray( choices ) ) throw new Error( 'Static choices are required.' );
 		const mapped: Record< string, string > = {};
 		for ( const [ name, entry ] of Object.entries( choices ) ) {
-			const value: unknown = isObject( entry ) ? entry.value ?? entry.key : Array.isArray( choices ) ? entry : name;
-			const label: unknown = isObject( entry ) ? entry.label ?? entry.text : entry;
+			const keyed = provider === 'jetengine' && isObject( entry ) && typeof entry.key === 'string';
+			const value: unknown = isObject( entry ) ? ( keyed ? entry.key : entry.value ?? entry.key ) : Array.isArray( choices ) ? entry : name;
+			const label: unknown = isObject( entry ) ? entry.label ?? entry.text ?? ( keyed ? entry.value : null ) : entry;
 			if ( typeof value !== 'string' || ! /^[a-zA-Z0-9_-]{1,64}$/.test( value ) || value in mapped ||
 				typeof label !== 'string' || ! label.trim() || label.length > 160 || /[<>\r\n]/.test( label ) ) throw new Error( 'Unsafe or duplicate choice.' );
 			mapped[ value ] = label.trim();
@@ -733,7 +736,7 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
 		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'radio' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
 		names.add( key );
-		return { uuid: null, key, label, type, settings: providerSettings( item, type ), show_in_rest: false, rest_schema: 'auto' };
+		return { uuid: null, key, label, type, settings: providerSettings( item, type, provider ), show_in_rest: false, rest_schema: 'auto' };
 	} );
 }
 
@@ -804,7 +807,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 				const dialog = document.createElement( 'dialog' );
 				dialog.setAttribute( 'aria-label', 'Import field structure' );
 				const intro = document.createElement( 'p' );
-				intro.textContent = 'Paste a JSON field list or one group. Review keys, labels, types, required flags, bounds and static choices. Reconfigure other rules and permissions before publishing. No values or callbacks are imported.';
+				intro.textContent = 'Paste one JSON group or field list. Only the settings shown below transfer. Reconfigure access and location rules before publishing. No values, callbacks or executable markup are imported.';
 				const provider = document.createElement( 'select' );
 				provider.setAttribute( 'aria-label', 'Source plugin' );
 				for ( const [ id, label ] of Object.entries( { acf: 'ACF', scf: 'Secure Custom Fields', metabox: 'Meta Box', jetengine: 'JetEngine', redux: 'Redux' } ) ) provider.add( new Option( label, id ) );
@@ -813,6 +816,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 				source.className = 'large-text';
 				source.rows = 8;
 				source.maxLength = 65536;
+				const omissions = document.createElement( 'p' );
 				const status = document.createElement( 'pre' );
 				status.setAttribute( 'role', 'status' );
 				const apply = document.createElement( 'button' );
@@ -826,7 +830,25 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 				cancel.onclick = () => dialog.close();
 				const parse = (): JsonObject[] => {
 					if ( ! source.value.trim() ) return [];
-					const candidates = mapProviderFields( JSON.parse( source.value ), provider.value );
+					const raw: unknown = JSON.parse( source.value );
+					const candidates = mapProviderFields( raw, provider.value );
+					const group: unknown = Array.isArray( raw ) && raw.length === 1 && isObject( raw[ 0 ] ) && Array.isArray( raw[ 0 ].fields ) ? raw[ 0 ] : raw;
+					const items = isObject( group ) ? group.fields : group;
+					const ignored = new Set< string >();
+					const accepted: Record< string, string[] > = {
+						required: [ 'required', 'is_required' ], min_length: [ 'min_length', 'minlength' ], max_length: [ 'max_length', 'maxlength' ],
+						choices: [ 'choices', 'options' ], multiple: [ 'multiple', 'is_multiple' ],
+					};
+					if ( Array.isArray( items ) ) items.forEach( ( record: unknown, index: number ) => {
+						if ( ! isObject( record ) ) return;
+						const imported = candidates[ index ]?.settings;
+						const keys = new Set( [ 'type', 'name', 'id', 'label', 'title' ] );
+						if ( isObject( imported ) ) for ( const setting of Object.keys( imported ) ) {
+							for ( const key of accepted[ setting ] ?? [ setting ] ) keys.add( key );
+						}
+						for ( const key of Object.keys( record ) ) if ( ! keys.has( key ) ) ignored.add( key );
+					} );
+					omissions.textContent = ignored.size ? 'Excluded field properties: ' + Array.from( ignored ).join( ', ' ) : '';
 					for ( const item of candidates ) {
 						if ( ! types.get( stringValue( item, 'type' ) )?.admin_available || fields.some( field => field.key === item.key ) ) throw new Error( 'Unavailable type or existing key: ' + stringValue( item, 'key' ) );
 					}
@@ -834,6 +856,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 				};
 				const update = (): JsonObject[] => {
 					apply.disabled = true;
+					omissions.textContent = '';
 					try {
 						const candidates = parse();
 						status.textContent = candidates.map( item => [ item.key, item.label, item.type, JSON.stringify( item.settings ) ].join( ' · ' ) ).join( '\n' );
@@ -855,7 +878,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					dialog.close();
 					builderForm.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 				};
-				dialog.append( intro, provider, source, status, apply, cancel );
+				dialog.append( intro, provider, source, status, omissions, apply, cancel );
 				dialog.onclose = () => dialog.remove();
 				document.body.append( dialog );
 				update();
