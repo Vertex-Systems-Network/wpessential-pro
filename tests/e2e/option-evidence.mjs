@@ -54,7 +54,7 @@ const alias = {
   'cpt.rest.revisions_controller':'rest_revisions_controller', 'cpt.rest.late_route_registration':'late_route_registration',
   'cpt.editor.template_lock':'template_lock','cpt.urls.rewrite_slug':'rewrite_slug','cpt.urls.rewrite_enabled':'rewrite_enabled',
 };
-const totals = {};
+import { reconcile } from './option-review.mjs';
 for (const row of rows) {
   const module = row.id.split('.')[0];
   const hint = alias[row.id] ?? (/^[a-z_]+$/.test(row.notes) ? row.notes : null);
@@ -73,9 +73,11 @@ for (const row of rows) {
   if (row.browser) assert.deepEqual(row.browser.checks,row.runtime,'UI and runtime disagree on '+row.id);
   row.evidence = matches;
   row.persistence = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
-  totals[row.persistence]=(totals[row.persistence]??0)+1;
+
 }
-writeFileSync(join(dir,'results.json'),JSON.stringify({registryTotals,totals,rows},null,2));
+const {totals, review} = reconcile(rows);
+console.log('OPTION_REVIEW',JSON.stringify(review));
+writeFileSync(join(dir,'results.json'),JSON.stringify({registryTotals,totals,review,rows},null,2));
 assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
 console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
