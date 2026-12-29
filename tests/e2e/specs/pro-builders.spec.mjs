@@ -267,6 +267,8 @@ test('Relations: create, reload, edit, delete', async ({ page, audit }) => {
     await openAdmin(page, 'wpessential-relations');
     if (process.env.WPE_PANELS_PAIR === '1') await expect(page.locator('table[data-wpe-table="ready"] tr').filter({ hasText: key })).toBeVisible();
     await page.locator('tr').filter({ hasText: key }).getByRole('link', { name: /Edit/ }).first().click();
+    await expect(form.locator('[name="relation_key"]')).toHaveValue(key);
+    await expect(form.locator('[name="title"]')).toHaveValue('E2E relation');
     captureControls('relations', entered, await snapshot(form));
     expect(changed(entered, await snapshot(form), /^(id|expected_revision|relation_key)$/)).toEqual([]);
   });
@@ -620,6 +622,10 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   await page.getByRole('button',{name:'Save field group'}).click();
   await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
   await openAdmin(page,'wpessential-fields');
+  const find = page.locator('#wpessential-fields-table-search');
+  await find.fill('Provider settings ' + RUN);
+  await find.press('Enter');
+  await expect(page.locator('#wpessential-fields-table tbody tr').filter({hasText:key})).toBeVisible();
   await clickFieldRowAction(page,key,'Edit');
   await expect(page.locator('#wpessential-fields-group-title')).toHaveValue('Provider settings ' + RUN);
   const control = (i,k) => page.locator('#wpessential-fields-'+i+'-'+k);
