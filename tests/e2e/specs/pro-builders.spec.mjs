@@ -25,7 +25,16 @@ async function verifyListingSettings(page, id, row, testInfo) {
   await expect(trash).toHaveCount(0);
   await statusFilter.uncheck();
   await pageSize.selectOption('50');
+  // Older Free builds save locally. With account sync enabled, assert the
+  // final column write itself succeeded before testing a fresh server read.
+  const sync = await page.evaluate(() => Boolean(window.wpeListingPreferences?.nonce));
+  const saved = sync ? page.waitForResponse(response => {
+    const params = new URLSearchParams(response.request().postData() || '');
+    return params.get('action') === 'wpessential_listing_settings' && params.get('table') === id &&
+      JSON.parse(params.get('settings') || 'null')?.columns?.revision === false;
+  }) : null;
   await drawer.locator('[data-wpe-column-setting="revision"]').uncheck();
+  if (saved) expect((await (await saved).json()).success).toBe(true);
   await expect(revision).toBeHidden();
   await expect(table.locator('thead [data-wpe-column="revision"]')).toBeHidden();
   await drawer.getByRole('button', { name: 'Close' }).click();
