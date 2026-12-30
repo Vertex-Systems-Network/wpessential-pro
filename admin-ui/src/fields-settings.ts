@@ -525,6 +525,50 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			setting( 'max_length' )( next );
 		} );
 	}
+	const listSetting = ( key: string, label: string, hint: string ): void => {
+		const control = el( 'input' );
+		control.type = 'text';
+		control.id = id( key );
+		const current = settings[ key ];
+		control.value = Array.isArray( current ) ? current.join( ', ' ) : '';
+		control.addEventListener( 'input', () => {
+			const parts = control.value.split( ',' ).map( part => part.trim() ).filter( Boolean );
+			const items = key === 'allowed_days' ? parts.map( part => /^[1-7]$/.test( part ) ? Number( part ) : part ) : parts;
+			setting( key )( items.length ? items : undefined );
+		} );
+		grid.append( labelled( label, control, hint ) );
+	};
+	if ( type === 'image' || type === 'file' ) {
+		listSetting( 'mime_types', 'Permitted MIME types', 'Exact values separated by commas, such as image/png, image/jpeg.' );
+		for ( const unit of type === 'image' ? [ 'bytes', 'width', 'height' ] : [ 'bytes' ] ) {
+			for ( const bound of [ 'min', 'max' ] ) {
+				const key = bound + '_' + unit;
+				bindNumber( key, ( bound === 'min' ? 'Minimum ' : 'Maximum ' ) + ( unit === 'bytes' ? 'file size in bytes' : unit + ' in pixels' ), settings[ key ], true, setting( key ) );
+			}
+		}
+	}
+	if ( type === 'text' ) {
+		const kind = selectBox( id( 'input_type' ), [ [ 'text', 'Plain text' ], [ 'search', 'Search' ], [ 'tel', 'Telephone' ] ], text( settings, 'input_type', 'text' ) );
+		kind.addEventListener( 'change', () => setting( 'input_type' )( kind.value === 'text' ? undefined : kind.value ) );
+		grid.append( labelled( 'Input type', kind ) );
+		const pattern = selectBox( id( 'text_pattern' ), [ [ '', 'Any text' ], [ 'digits', 'Digits only' ], [ 'slug', 'Lowercase slug' ], [ 'letters', 'Letters and spaces' ] ], text( settings, 'text_pattern', '' ) );
+		pattern.addEventListener( 'change', () => setting( 'text_pattern' )( pattern.value || undefined ) );
+		grid.append( labelled( 'Validation pattern', pattern ) );
+	}
+	if ( type === 'date' ) {
+		listSetting( 'allowed_days', 'Allowed weekdays', 'Comma-separated numbers from 1 (Monday) to 7 (Sunday). Leave blank for every day.' );
+		listSetting( 'excluded_dates', 'Excluded days', 'Comma-separated dates in YYYY-MM-DD format. Requires day precision.' );
+	}
+	if ( type === 'datetime' ) {
+		for ( const [ key, label ] of Object.entries( { min_datetime: 'First allowed minute (UTC)', max_datetime: 'Last allowed minute (UTC)' } ) ) {
+			const input = el( 'input' );
+			input.type = 'datetime-local';
+			input.id = id( key );
+			input.value = text( settings, key, '' );
+			input.addEventListener( 'input', () => setting( key )( input.value || undefined ) );
+			grid.append( labelled( label, input ) );
+		}
+	}
 	if ( type === 'textarea' ) {
 		bindNumber( 'rows', 'Visible rows (1–100)', settings.rows, true, setting( 'rows' ) );
 	}

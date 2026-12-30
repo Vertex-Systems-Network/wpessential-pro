@@ -137,8 +137,20 @@ final class FieldPostMetaBox {
 						$limits .= ' max="' . esc_attr( (string) $upper ) . '"';
 					}
 				}
+				$inputType = self::INPUTS[ $type ];
+				if ( $type === 'text' && in_array( $field['settings']['input_type'] ?? '', [ 'tel', 'search' ], true ) ) {
+					$inputType = $field['settings']['input_type'];
+				}
+				if ( $type === 'datetime' ) {
+					foreach ( [ 'min', 'max' ] as $bound ) {
+						$utc = $field['settings'][ $bound . '_datetime' ] ?? null;
+						if ( is_string( $utc ) && $utc !== '' ) {
+							$limits .= ' ' . $bound . '="' . esc_attr( self::localDateTime( $utc . ':00Z' ) ) . '"';
+						}
+					}
+				}
 				$shown = $type === 'datetime' ? self::localDateTime( $value ) : ( is_scalar( $value ) ? (string) $value : '' );
-				echo '<input class="regular-text" type="' . esc_attr( self::INPUTS[ $type ] ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
+				echo '<input class="regular-text" type="' . esc_attr( $inputType ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
 			}
 			if ( ! empty( $field['instructions'] ) && is_string( $field['instructions'] ) ) {
 				echo '<p class="description">' . esc_html( $field['instructions'] ) . '</p>';

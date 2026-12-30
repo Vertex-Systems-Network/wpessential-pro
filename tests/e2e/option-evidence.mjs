@@ -46,6 +46,38 @@ $reject(fn() => $values->normalize($email,"missing-domain"));
 $values->normalize($url,"https://example.com/");
 $reject(fn() => $values->normalize($url,"http://example.com/"));
 $reject(fn() => $values->normalize($url,"invalid"));
+$digits = $build("text",["input_type"=>"tel","text_pattern"=>"digits"]);
+$values->normalize($digits,"00123");
+$reject(fn() => $values->normalize($digits,"a123"));
+$reject(fn() => $build("text",["text_pattern"=>"unsupported"]));
+$calendar = $build("date",["allowed_days"=>[1,3,5],"excluded_dates"=>["2026-05-01"]]);
+$values->normalize($calendar,"2026-05-04");
+$reject(fn() => $values->normalize($calendar,"2026-05-01"));
+$reject(fn() => $values->normalize($calendar,"2026-05-02"));
+$reject(fn() => $build("date",["allowed_days"=>[8]]));
+$reject(fn() => $build("date",["excluded_dates"=>["2026-02-29"]]));
+$window = $build("datetime",["min_datetime"=>"2026-01-01T11:00","max_datetime"=>"2026-01-01T12:00"]);
+$values->normalize($window,"2026-01-01T16:00:00+05:00");
+$values->normalize($window,"2026-01-01T12:00:59Z");
+$reject(fn() => $values->normalize($window,"2026-01-01T10:59:59Z"));
+$reject(fn() => $values->normalize($window,"2026-01-01T12:01:00Z"));
+$reject(fn() => $build("datetime",["min_datetime"=>"2026-02-29T00:00"]));
+$reject(fn() => $build("image",["mime_types"=>["application/pdf"]]));
+$reject(fn() => $build("file",["min_bytes"=>10,"max_bytes"=>9]));
+$attachment = wp_insert_attachment(["post_title"=>"WPE constraint test", "post_status"=>"inherit","post_mime_type"=>"image/png"],false,0,true);
+if (is_wp_error($attachment) || !$attachment) throw new RuntimeException("Attachment fixture creation failed");
+try {
+    wp_update_attachment_metadata($attachment,["width"=>400,"height"=>320,"filesize"=>4096]);
+    $media = $build("image",["mime_types"=>["image/png"],"min_width"=>400,"max_width"=>400,"min_height"=>320,"max_height"=>320,"min_bytes"=>4096,"max_bytes"=>4096]);
+    $values->normalize($media,$attachment);
+    foreach ([["max_width"=>399],["min_height"=>321],["max_bytes"=>4095],["min_bytes"=>4097],["mime_types"=>["image/jpeg"]]] as $rule) {
+        $invalid = $build("image",$rule);
+        $reject(fn() => $values->normalize($invalid,$attachment));
+    }
+    $reject(fn() => $values->normalize($build("file",["mime_types"=>["application/pdf"]]),$attachment));
+} finally {
+    wp_delete_attachment($attachment,true);
+}
 echo "FIELD_LIMITS_PASS\n";
 
 $index = [];
@@ -104,7 +136,7 @@ for (const row of rows) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
-  for (const surface of ['profile-verified','cpt-verified','advanced-verified','verified-range','verified-date','verified-text','verified-repeater','verified-group']) {
+  for (const surface of ['profile-verified','cpt-verified','advanced-verified','verified-range','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
     assert.ok(controls[surface]?.length, 'Missing editor assertion '+surface);
     if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }

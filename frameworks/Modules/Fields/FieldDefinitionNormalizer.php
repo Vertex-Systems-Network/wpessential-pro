@@ -52,6 +52,78 @@ final class FieldDefinitionNormalizer {
 			$settings = array_replace( $preset->defaults, $settings );
 		}
 
+		if ( in_array( $type, [ 'file', 'image' ], true ) ) {
+			foreach ( [ 'bytes', 'width', 'height' ] as $unit ) {
+				$low = 'min_' . $unit;
+				$high = 'max_' . $unit;
+				foreach ( [ $low, $high ] as $keyName ) {
+					if ( isset( $settings[ $keyName ] ) ) {
+						if ( $type === 'file' && $unit !== 'bytes' ) {
+							throw new InvalidArgumentException( 'Dimensions require an image field.' );
+						}
+						$settings[ $keyName ] = $this->nonNegativeInt( $settings[ $keyName ], $keyName );
+					}
+				}
+				if ( isset( $settings[ $low ], $settings[ $high ] ) && $settings[ $low ] > $settings[ $high ] ) {
+					throw new InvalidArgumentException( 'Media minimum exceeds maximum for ' . $unit );
+				}
+			}
+			if ( isset( $settings['mime_types'] ) ) {
+				$types = $settings['mime_types'];
+				if ( ! is_array( $types ) || ! array_is_list( $types ) || count( $types ) > 50 || $types === [] ) {
+					throw new InvalidArgumentException( 'Supply one to fifty MIME types.' );
+				}
+				foreach ( $types as $mime ) {
+					if ( ! is_string( $mime ) || ! preg_match( '~^[a-z0-9.+-]{1,64}/[a-z0-9.+-]{1,100}$~D', $mime ) || ( $type === 'image' && ! str_starts_with( $mime, 'image/' ) ) ) {
+						throw new InvalidArgumentException( 'Use exact lowercase MIME types.' );
+					}
+				}
+				$settings['mime_types'] = array_values( array_unique( $types ) );
+			}
+		}
+		if ( $type === 'text' ) {
+			foreach ( [ 'input_type' => [ 'text', 'search', 'tel' ], 'text_pattern' => [ 'digits', 'slug', 'letters' ] ] as $name => $allowed ) {
+				if ( isset( $settings[ $name ] ) && ! in_array( $settings[ $name ], $allowed, true ) ) {
+					throw new InvalidArgumentException( 'Unsupported text control or pattern.' );
+				}
+			}
+		}
+		if ( $type === 'date' ) {
+			foreach ( [ 'allowed_days', 'excluded_dates' ] as $option ) {
+				if ( ! isset( $settings[ $option ] ) ) {
+					continue;
+				}
+				$entries = $settings[ $option ];
+				if ( ( $settings['precision'] ?? $settings['control_mode'] ?? 'day' ) !== 'day' || ! is_array( $entries ) || ! array_is_list( $entries ) || ! $entries || count( $entries ) > 366 ) {
+					throw new InvalidArgumentException( 'Use a nonempty list with day precision.' );
+				}
+				foreach ( $entries as $entry ) {
+					if ( $option === 'allowed_days' ) {
+						if ( ! is_int( $entry ) || $entry < 1 || $entry > 7 ) {
+							throw new InvalidArgumentException( 'Weekdays must be between 1 and 7.' );
+						}
+					} elseif ( ! is_string( $entry ) || ! preg_match( '/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $entry, $parts ) || ! checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ) {
+						throw new InvalidArgumentException( 'Invalid excluded date.' );
+					}
+				}
+				$settings[ $option ] = array_values( array_unique( $entries ) );
+			}
+		}
+		if ( $type === 'datetime' ) {
+			foreach ( [ 'min_datetime', 'max_datetime' ] as $keyName ) {
+				$limit = $settings[ $keyName ] ?? null;
+				if ( $limit === null ) {
+					continue;
+				}
+				if ( ! is_string( $limit ) || ! preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/D', $limit )
+					|| ( \DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i', $limit, new \DateTimeZone( 'UTC' ) ) ?: null )?->format( 'Y-m-d\TH:i' ) !== $limit ) {
+					throw new InvalidArgumentException( 'Use a valid UTC date and time to the minute.' );
+				}
+			}
+			if ( isset( $settings['min_datetime'], $settings['max_datetime'] ) && $settings['min_datetime'] > $settings['max_datetime'] ) {
+				throw new InvalidArgumentException( 'Earliest instant exceeds latest instant.' );
+			}
+		}
 		if ( $type === 'textarea' && isset( $settings['rows'] ) ) {
 			$settings['rows'] = $this->positiveInt( $settings['rows'], 'rows' );
 			if ( $settings['rows'] > 100 ) {
