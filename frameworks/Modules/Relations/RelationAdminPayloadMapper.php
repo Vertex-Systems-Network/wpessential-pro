@@ -41,6 +41,23 @@ final readonly class RelationAdminPayloadMapper {
 		];
 		$payload['unique_edge']  = ( $input['unique_edge'] ?? '0' ) === '1';
 
+		if ( isset( $input['delete_from'], $input['delete_to'] ) ) {
+			$payload['deletion_policy'] = $input['delete_from'] === '' && $input['delete_to'] === '' ? null : [
+				'from_object' => $input['delete_from'] === '' ? 'detach' : $input['delete_from'],
+				'to_object' => $input['delete_to'] === '' ? 'detach' : $input['delete_to'],
+			];
+		}
+		if ( isset( $input['rest_read'] ) ) {
+			$payload['rest_policy'] = match ( $input['rest_read'] ) {
+				'' => null,
+				'allow', 'deny' => [ 'expose' => $input['rest_read'] === 'allow' ],
+				default => throw new InvalidArgumentException( 'Unknown REST policy.' ),
+			};
+		}
+		if ( isset( $input['scope'] ) ) {
+			$payload['multisite_scope'] = $input['scope'] === '' ? null : $input['scope'];
+		}
+
 		return $payload;
 	}
 

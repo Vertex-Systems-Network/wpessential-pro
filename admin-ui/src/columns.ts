@@ -38,6 +38,8 @@ type ColumnLayoutDraft = {
 	max_characters: string;
 	empty_fallback: string;
 	suffix: string;
+	separator: string;
+	display_style: string;
 	ellipsis: boolean;
 	tooltip: boolean;
 	alignment: string;
@@ -72,6 +74,8 @@ function defaultColumnLayout(): ColumnLayoutDraft {
 		max_characters: '',
 		empty_fallback: '',
 		suffix: '',
+		separator: '',
+		display_style: '',
 		ellipsis: true,
 		tooltip: true,
 		alignment: 'left',
@@ -772,8 +776,18 @@ function columnLayoutControls( column: DraftColumn ): HTMLDetailsElement {
 		),
 		checkControl( id( 'sticky' ), 'Keep this column visible while scrolling sideways', column.layout.sticky )
 	);
-	for ( const key of [ 'empty_fallback', 'suffix' ] as const ) {
-		const wrapper = element( 'label', undefined, key === 'suffix' ? 'Text suffix' : 'Empty cell text' );
+	const styleLabel = element( 'label', undefined, 'Preview display style' );
+	const style = element( 'select' );
+	style.id = id( 'display_style' );
+	for ( const [ value, label ] of Object.entries( { '': 'Original', percentage: 'Percentage (fraction)', currency: 'Currency (USD)', progress: 'Progress (0–100)', rating: 'Rating (0–5)', relative_time: 'Relative time (ISO timestamp)' } ) ) {
+		style.append( option( value, label ) );
+	}
+	style.value = column.layout.display_style;
+	styleLabel.htmlFor = style.id;
+	styleLabel.append( style );
+	box.append( styleLabel );
+	for ( const key of [ 'empty_fallback', 'suffix', 'separator' ] as const ) {
+		const wrapper = element( 'label', undefined, key === 'suffix' ? 'Text suffix' : key === 'separator' ? 'Preview list separator' : 'Empty cell text' );
 		const field = element( 'input' );
 		field.type = 'text';
 		field.id = id( key );
@@ -847,7 +861,7 @@ export function readColumnLayout( card: HTMLElement ): JsonValue | undefined {
 		layout.responsive_priority === 50 &&
 		! layout.sticky;
 	const text: JsonValue = {};
-	for ( const key of [ 'suffix', 'empty_fallback' ] ) {
+	for ( const key of [ 'suffix', 'empty_fallback', 'separator', 'display_style' ] ) {
 		const value = layoutControl( card, key )?.value;
 		if ( value ) text[ key ] = value;
 	}
@@ -862,7 +876,7 @@ export function readColumnLayout( card: HTMLElement ): JsonValue | undefined {
 export function writeColumnLayout( card: HTMLElement, layout: JsonValue | undefined ): void {
 	const values = layout ?? {};
 	for (
-		const key of [ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority', 'empty_fallback', 'suffix' ]
+		const key of [ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority', 'empty_fallback', 'suffix', 'separator', 'display_style' ]
 	) {
 		const control = layoutControl( card, key );
 		const value = values[ key ];

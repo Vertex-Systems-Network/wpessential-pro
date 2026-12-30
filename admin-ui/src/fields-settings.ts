@@ -515,6 +515,23 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	} );
 
 	if ( STRING_TYPES.includes( type ) ) {
+		const counter = selectBox( id( 'counter_mode' ), [ [ '', 'Off' ], [ 'characters', 'Characters' ], [ 'words', 'Words' ] ], text( settings, 'counter_mode', '' ) );
+		counter.addEventListener( 'change', () => {
+			setting( 'counter_mode' )( counter.value || undefined );
+			if ( ! counter.value ) {
+				delete settings.counter_enforce;
+				const enforce = grid.querySelector<HTMLInputElement>( '#' + id( 'counter_enforce' ) );
+				if ( enforce ) enforce.checked = false;
+			}
+		} );
+		grid.append( labelled( 'Live counter', counter ) );
+		bindNumber( 'counter_limit', 'Counter limit', settings.counter_limit, true, setting( 'counter_limit' ) );
+		bindTick( 'counter_enforce', 'Reject values above the counter limit', settings.counter_enforce === true, setting( 'counter_enforce' ) );
+		const caption = el( 'input' );
+		caption.id = id( 'counter_label' );
+		caption.value = text( settings, 'counter_label', '' );
+		caption.addEventListener( 'input', () => setting( 'counter_label' )( caption.value.trim() || undefined ) );
+		grid.append( labelled( 'Counter label', caption ) );
 		const trimDefault = TRIM_BY_DEFAULT.includes( type );
 		bindTick( 'trim', 'Trim spaces from the value', typeof settings.trim === 'boolean' ? settings.trim : trimDefault, ( on ) => {
 			settings.trim = on;

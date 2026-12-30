@@ -189,12 +189,12 @@ final readonly class AdminColumnsViewDefinitionNormalizer {
 		return $value;
 	}
 
-	/** @return array{width:?int,min_width:?int,max_width:?int,max_characters:?int,alignment:string,responsive_priority:int,sticky:bool,suffix?:string,empty_fallback?:string,ellipsis?:bool,tooltip?:bool} */
+	/** @return array{width:?int,min_width:?int,max_width:?int,max_characters:?int,alignment:string,responsive_priority:int,sticky:bool,separator?:string,display_style?:string,suffix?:string,empty_fallback?:string,ellipsis?:bool,tooltip?:bool} */
 	private function columnLayout( mixed $value, int $index ): array {
 		$value = $this->objectMap( $value, sprintf( 'Column %d layout', $index ) );
 		$this->assertKnownKeys(
 			$value,
-			[ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority', 'sticky', 'suffix', 'empty_fallback', 'ellipsis', 'tooltip' ],
+			[ 'width', 'min_width', 'max_width', 'max_characters', 'alignment', 'responsive_priority', 'sticky', 'separator', 'display_style', 'suffix', 'empty_fallback', 'ellipsis', 'tooltip' ],
 			sprintf( 'Column %d layout', $index ),
 		);
 
@@ -224,7 +224,13 @@ final readonly class AdminColumnsViewDefinitionNormalizer {
 		}
 
 		$text = [];
-		foreach ( [ 'suffix', 'empty_fallback' ] as $key ) {
+		if ( array_key_exists( 'display_style', $value ) ) {
+			if ( ! in_array( $value['display_style'], [ 'percentage', 'currency', 'progress', 'rating', 'relative_time' ], true ) ) {
+				throw new InvalidArgumentException( 'Unsupported column preview style.' );
+			}
+			$text['display_style'] = $value['display_style'];
+		}
+		foreach ( [ 'suffix', 'empty_fallback', 'separator' ] as $key ) {
 			if ( ! array_key_exists( $key, $value ) ) {
 				continue;
 			}

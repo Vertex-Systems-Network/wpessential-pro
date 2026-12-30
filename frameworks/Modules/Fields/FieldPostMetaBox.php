@@ -152,6 +152,11 @@ final class FieldPostMetaBox {
 				$shown = $type === 'datetime' ? self::localDateTime( $value ) : ( is_scalar( $value ) ? (string) $value : '' );
 				echo '<input class="regular-text" type="' . esc_attr( $inputType ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
 			}
+			if ( in_array( $type, [ 'text', 'textarea' ], true ) && isset( $field['settings']['counter_mode'] ) ) {
+				$counter = $field['settings'];
+				$label = $counter['counter_label'] ?? ( $counter['counter_mode'] === 'words' ? __( 'Words', 'wpessential' ) : __( 'Characters', 'wpessential' ) );
+				echo '<output for="' . esc_attr( $id ) . '" data-wpe-count="' . esc_attr( $counter['counter_mode'] ) . '" data-limit="' . esc_attr( (string) ( $counter['counter_limit'] ?? '' ) ) . '" data-label="' . esc_attr( $label ) . '" data-trim="' . ( ( $counter['trim'] ?? ( $type === 'text' ) ) ? '1' : '0' ) . '"></output>';
+			}
 			if ( ! empty( $field['instructions'] ) && is_string( $field['instructions'] ) ) {
 				echo '<p class="description">' . esc_html( $field['instructions'] ) . '</p>';
 			}
@@ -179,6 +184,22 @@ final class FieldPostMetaBox {
 		}
 		self::$scriptPrinted = true;
 		wp_print_inline_script_tag( <<<'JS'
+(function(){
+  function refresh(out){
+    const input=document.getElementById(out.getAttribute('for'));
+    if(!input)return;
+    const text=out.dataset.trim==='1'?input.value.trim():input.value;
+    const size=out.dataset.wpeCount==='words'?(text.match(/\S+/gu)||[]).length:Array.from(text).length;
+    out.textContent=out.dataset.label+' '+size+(out.dataset.limit?' / '+out.dataset.limit:'');
+  }
+  const update=()=>document.querySelectorAll('output[data-wpe-count]').forEach(refresh);
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',update);
+  else update();
+  document.addEventListener('input',function(event){
+    const cell=event.target.closest('td');
+    if(cell)cell.querySelectorAll('output[data-wpe-count]').forEach(refresh);
+  });
+})();
 document.addEventListener('click',function(event){
   const button=event.target.closest('button[data-wpe-row-action]');
   if(!button)return;

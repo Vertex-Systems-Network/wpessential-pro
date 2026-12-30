@@ -149,6 +149,23 @@ final class FieldDefinitionNormalizer {
 				throw new InvalidArgumentException( 'Earliest instant exceeds latest instant.' );
 			}
 		}
+		if ( in_array( $type, [ 'text', 'textarea' ], true ) ) {
+			if ( isset( $settings['counter_mode'] ) && ! in_array( $settings['counter_mode'], [ 'characters', 'words' ], true ) ) {
+				throw new InvalidArgumentException( 'Choose a character or word counter.' );
+			}
+			if ( isset( $settings['counter_limit'] ) ) {
+				$this->positiveInt( $settings['counter_limit'], 'counter_limit' );
+			}
+			if ( isset( $settings['counter_enforce'] ) && ! is_bool( $settings['counter_enforce'] ) ) {
+				throw new InvalidArgumentException( 'Invalid counter enforcement flag.' );
+			}
+			if ( ! empty( $settings['counter_enforce'] ) && ! isset( $settings['counter_limit'], $settings['counter_mode'] ) ) {
+				throw new InvalidArgumentException( 'Select a counter and a limit before enforcing it.' );
+			}
+			if ( isset( $settings['counter_label'] ) && ( ! is_string( $settings['counter_label'] ) || strlen( $settings['counter_label'] ) > 160 || preg_match( '/[<>[:cntrl:]]/', $settings['counter_label'] ) ) ) {
+				throw new InvalidArgumentException( 'Use a short plain-text counter label.' );
+			}
+		}
 		if ( $type === 'textarea' && isset( $settings['rows'] ) ) {
 			$settings['rows'] = $this->positiveInt( $settings['rows'], 'rows' );
 			if ( $settings['rows'] > 100 ) {

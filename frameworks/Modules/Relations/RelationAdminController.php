@@ -256,6 +256,22 @@ final class RelationAdminController {
 		$this->checkboxRow( 'reciprocal', __( 'Reciprocal composition', 'wpessential' ), ( $direction['reciprocal'] ?? false ) === true );
 		$this->checkboxRow( 'bidirectional_traversal', __( 'Bidirectional traversal', 'wpessential' ), ( $direction['bidirectional_traversal'] ?? true ) === true );
 		$this->checkboxRow( 'unique_edge', __( 'Unique source/target tuple', 'wpessential' ), ( $payload['unique_edge'] ?? true ) === true );
+		$deletion = $payload['deletion_policy'] ?? [];
+		$choices = [
+			'' => __( 'Default policy', 'wpessential' ),
+			'detach' => __( 'Detach', 'wpessential' ),
+			'restrict' => __( 'Restrict', 'wpessential' ),
+			'cascade_provider' => __( 'Provider cascade', 'wpessential' ),
+		];
+		echo '<tr><td colspan="2">' . esc_html__( 'Custom deletion, REST and network policies are draft only. Restore defaults before publishing. These settings do not delete objects or grant access.', 'wpessential' ) . '</td></tr>';
+		$this->selectRow( 'delete_from', __( 'Source object deletion', 'wpessential' ), (string) ( $deletion['from_object'] ?? '' ), $choices );
+		$this->selectRow( 'delete_to', __( 'Target object deletion', 'wpessential' ), (string) ( $deletion['to_object'] ?? '' ), $choices );
+		$this->selectRow( 'rest_read', __( 'REST exposure', 'wpessential' ), isset( $payload['rest_policy'] ) ? ( $payload['rest_policy']['expose'] ? 'allow' : 'deny' ) : '', [
+			'' => __( 'Default policy', 'wpessential' ), 'deny' => __( 'Hidden', 'wpessential' ), 'allow' => __( 'Exposed', 'wpessential' ),
+		] );
+		$this->selectRow( 'scope', __( 'Relation scope', 'wpessential' ), (string) ( $payload['multisite_scope'] ?? '' ), [
+			'' => __( 'Default scope', 'wpessential' ), 'site' => __( 'Site', 'wpessential' ), 'network' => __( 'Network (draft only)', 'wpessential' ),
+		] );
 		$this->selectRow(
 			'status',
 			__( 'Lifecycle status', 'wpessential' ),
@@ -518,10 +534,17 @@ final class RelationAdminController {
 			'reciprocal',
 			'bidirectional_traversal',
 			'unique_edge',
+			'delete_from',
+			'delete_to',
+			'rest_read',
+			'scope',
 			'status',
 		];
 		$values = [];
 		foreach ( $keys as $key ) {
+			if ( in_array( $key, [ 'delete_from', 'delete_to', 'rest_read', 'scope' ], true ) && ! filter_has_var( INPUT_POST, $key ) ) {
+				continue;
+			}
 			$values[ $key ] = $this->requestString( INPUT_POST, $key, $key === 'description' );
 		}
 		return $values;
