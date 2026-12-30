@@ -52,6 +52,34 @@ final class FieldDefinitionNormalizer {
 			$settings = array_replace( $preset->defaults, $settings );
 		}
 
+		if ( $type === 'textarea' && isset( $settings['rows'] ) ) {
+			$settings['rows'] = $this->positiveInt( $settings['rows'], 'rows' );
+			if ( $settings['rows'] > 100 ) {
+				throw new InvalidArgumentException( 'Textarea height cannot exceed 100 rows.' );
+			}
+		}
+		if ( in_array( $type, [ 'number', 'range' ], true ) && isset( $settings['step'] ) && $settings['step'] !== 'any' ) {
+			$step = $settings['step'];
+			if ( ! is_numeric( $step ) || ! is_finite( (float) $step ) || (float) $step <= 0 ) {
+				throw new InvalidArgumentException( 'Numeric step must be positive and finite.' );
+			}
+			$settings['step'] = (float) $step;
+		}
+		if ( $type === 'date' && ( isset( $settings['min_date'] ) || isset( $settings['max_date'] ) ) ) {
+			if ( ( $settings['precision'] ?? $settings['control_mode'] ?? 'day' ) !== 'day' ) {
+				throw new InvalidArgumentException( 'Clear day limits before using month or week precision.' );
+			}
+			foreach ( [ 'min_date', 'max_date' ] as $bound ) {
+				$day = $settings[ $bound ] ?? null;
+				if ( $day !== null && ( ! is_string( $day ) || ! preg_match( '/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $day, $parts ) || ! checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ) ) {
+					throw new InvalidArgumentException( 'Use a valid YYYY-MM-DD date.' );
+				}
+			}
+			if ( isset( $settings['min_date'], $settings['max_date'] ) && $settings['min_date'] > $settings['max_date'] ) {
+				throw new InvalidArgumentException( 'Earliest date exceeds latest date.' );
+			}
+		}
+
 		if ( array_key_exists( 'conditional_logic', $settings ) ) {
 			$settings['conditional_logic'] = FieldConditionalLogic::normalize( $settings['conditional_logic'] );
 			if ( $settings['conditional_logic'] === [] ) {

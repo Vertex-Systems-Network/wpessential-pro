@@ -117,7 +117,7 @@ final class FieldPostMetaBox {
 			$conditions = (array) ( $field['settings']['conditional_logic'] ?? [] );
 			echo '<tr data-wpe-key="' . esc_attr( (string) ( $field['key'] ?? '' ) ) . '"' . ( $conditions !== [] ? ' data-wpe-conditions="' . esc_attr( (string) wp_json_encode( $conditions ) ) . '"' : '' ) . '><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) ( $field['label'] ?? $field['key'] ?? '' ) ) . '</label>' . self::keyBadge( (string) ( $field['key'] ?? '' ) ) . '</th><td>';
 			if ( $type === 'textarea' ) {
-				echo '<textarea class="large-text" rows="4" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( is_scalar( $value ) ? (string) $value : '' ) . '</textarea>';
+				echo '<textarea class="large-text" rows="' . esc_attr( (string) max( 1, min( 100, (int) ( $field['settings']['rows'] ?? 4 ) ) ) ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( is_scalar( $value ) ? (string) $value : '' ) . '</textarea>';
 			} elseif ( $type === 'group' || $type === 'repeater' ) {
 				self::renderContainer( $type, $field, $id, $name, $value );
 			} elseif ( $type === 'select' || $type === 'radio' ) {
@@ -125,8 +125,20 @@ final class FieldPostMetaBox {
 			} elseif ( self::INPUTS[ $type ] === 'checkbox' ) {
 				echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="0"><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( (bool) $value, true, false ) . '>';
 			} else {
+				$limits = '';
+				if ( in_array( $type, [ 'number', 'range', 'date' ], true ) ) {
+					$settings = $field['settings'] ?? [];
+					$lower = $settings[ $type === 'date' ? 'min_date' : 'min' ] ?? null;
+					$upper = $settings[ $type === 'date' ? 'max_date' : 'max' ] ?? null;
+					if ( is_scalar( $lower ) ) {
+						$limits .= ' min="' . esc_attr( (string) $lower ) . '"';
+					}
+					if ( is_scalar( $upper ) ) {
+						$limits .= ' max="' . esc_attr( (string) $upper ) . '"';
+					}
+				}
 				$shown = $type === 'datetime' ? self::localDateTime( $value ) : ( is_scalar( $value ) ? (string) $value : '' );
-				echo '<input class="regular-text" type="' . esc_attr( self::INPUTS[ $type ] ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . ( in_array( $type, [ 'number', 'range' ], true ) ? ' step="any"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
+				echo '<input class="regular-text" type="' . esc_attr( self::INPUTS[ $type ] ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
 			}
 			if ( ! empty( $field['instructions'] ) && is_string( $field['instructions'] ) ) {
 				echo '<p class="description">' . esc_html( $field['instructions'] ) . '</p>';

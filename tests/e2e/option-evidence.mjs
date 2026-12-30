@@ -11,6 +11,36 @@ const cli = String.raw`
 $root = WP_PLUGIN_DIR . "/wpessential";
 require_once $root . "/frameworks/Platform/Admin/Core/OptionContractReader.php";
 $reader = new \WPEssential\Platform\Admin\Core\OptionContractReader($root);
+
+$definitions = new \WPEssential\Modules\Fields\FieldDefinitionNormalizer();
+$values = new \WPEssential\Modules\Fields\FieldValueNormalizer();
+$build = static fn($type,$settings) => $definitions->normalize(["type"=>$type,"key"=>"audit_value","label"=>"Audit","settings"=>$settings]);
+$reject = static function ($attempt) {
+    try { $attempt(); } catch (InvalidArgumentException $expected) { return; }
+    throw new RuntimeException("Invalid field input was accepted.");
+};
+foreach (["number","range"] as $type) {
+    $field = $build($type,["min"=>-1,"max"=>5,"step"=>0.2]);
+    foreach ([-1,0.2,5] as $good) $values->normalize($field,$good);
+    foreach ([-2,0.1,6] as $bad) $reject(fn() => $values->normalize($field,$bad));
+    $reject(fn() => $build($type,["step"=>0]));
+}
+$dates = $build("date",["min_date"=>"2024-02-29","max_date"=>"2024-03-02"]);
+foreach (["2024-02-29","2024-03-02"] as $good) $values->normalize($dates,$good);
+foreach (["2024-02-28","2024-03-03"] as $bad) $reject(fn() => $values->normalize($dates,$bad));
+$reject(fn() => $build("date",["min_date"=>"2026-02-29"]));
+$reject(fn() => $build("date",["min_date"=>"2026-03-01","max_date"=>"2026-01-01"]));
+$reject(fn() => $build("textarea",["rows"=>101]));
+$area = $build("textarea",["rows"=>8]);
+foreach ([[$field,'step="0.2"'],[$dates,'min="2024-02-29"'],[$area,'rows="8"']] as [$definition,$needle]) {
+    $definition["uuid"]="audit-field";
+    ob_start();
+    \WPEssential\Modules\Fields\FieldPostMetaBox::renderRows([$definition],"audit",static fn()=>null);
+    $html=ob_get_clean();
+    if (!str_contains($html,$needle)) throw new RuntimeException("Missing rendered constraint ".$needle);
+}
+echo "FIELD_LIMITS_PASS\n";
+
 $index = [];
 foreach (["cpt","fields","columns","relations"] as $name) {
     $contract = $reader->read($name);
@@ -24,6 +54,8 @@ foreach (["cpt","fields","columns","relations"] as $name) {
 echo "WPE_REGISTRY_START".base64_encode(wp_json_encode($index))."WPE_REGISTRY_END";
 `;
 const response = execFileSync('npx',['--yes','@wordpress/env@12.1.0','run','cli','wp','eval',`eval(base64_decode("${Buffer.from(cli).toString('base64')}"));`],{encoding:'utf8',maxBuffer:4194304});
+assert.ok(response.includes('FIELD_LIMITS_PASS'));
+console.log('FIELD_LIMITS_PASS');
 const capture = response.match(/WPE_REGISTRY_START([A-Za-z0-9+/=]+)WPE_REGISTRY_END/);
 assert.ok(capture,'No WordPress option registry response');
 const registry = JSON.parse(Buffer.from(capture[1],'base64').toString());
@@ -64,6 +96,10 @@ for (const row of rows) {
     for (const key of keys) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
+  }
+  for (const surface of ['advanced-verified','verified-range','verified-date','verified-text','verified-repeater','verified-group']) {
+    assert.ok(controls[surface]?.length, 'Missing editor assertion '+surface);
+    if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }
   if (controls['field-instructions']?.includes(row.id)) matches.push(['fields', 'reopened description']);
   if (controls['columns-verified']?.includes(row.id)) matches.push(['columns',row.id]);

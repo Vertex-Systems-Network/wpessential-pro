@@ -124,6 +124,22 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         'wpessential-fields-status': 'draft',
         'wpessential-fields-storage-mode': null,
       });
+      const extra = {
+        range: {min:'2',max:'20',step:'0.5'},
+        date: {min_date:'2026-01-01',max_date:'2026-12-31'},
+        text: {min_clones:'1',max_clones:'4',add_button_label:'Add subtitle'},
+        group: {'subfields-0-label':'Subtitle','subfields-0-key':'subtitle'},
+        repeater: {'subfields-0-label':'Subtitle','subfields-0-key':'subtitle',min_rows:'1',max_rows:'6'},
+      }[type];
+      const at = key => root.locator('#wpessential-fields-0-'+key);
+      if (evidenceDir && extra) {
+        const panel = root.locator('details.wpessential-fields-row-settings').first();
+        await panel.evaluate(node => { node.open = true; });
+        if (type==='text') await at('cloneable').check();
+        if (type==='date') await at('precision').selectOption('day');
+        if (type==='group' || type==='repeater') await panel.getByRole('button',{name:'Add subfield'}).click();
+        for (const [key,value] of Object.entries(extra)) await at(key).fill(value);
+      }
       const entered = await snapshot(root);
       await page.getByRole('button', { name: 'Save field group' }).click();
       await expect(root.getByText(/Field Group (was )?(not )?(saved|created|updated)/i).first()).toBeVisible();
@@ -132,6 +148,17 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       await clickFieldRowAction(page, key, 'Edit');
       await page.waitForURL(/view=edit/);
       await expect(root).toHaveAttribute('data-wpessential-enhanced', 'ready');
+      if (evidenceDir && extra) {
+        for (const [key,value] of Object.entries(extra)) await expect(at(key)).toHaveValue(value);
+        const ids = {
+          range:['option.range_min','option.range_max','option.range_step'],
+          date:['option.date_min','option.date_max'],
+          text:['behavior.repeat_min','behavior.repeat_max','behavior.repeat_add_button'],
+          group:['option.group_subfields'],
+          repeater:['option.repeater_subfields','option.repeater_min_rows','option.repeater_max_rows']
+        };
+        writeFileSync(resolve(evidenceDir,'verified-'+type+'.json'),JSON.stringify(ids[type].map(id=>'fields.'+id)));
+      }
       captureControls('fields-' + type, entered, await snapshot(root));
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
       if (process.env.WPE_SCHEMA_PAIR === '1' && type === types[0]) {
@@ -609,8 +636,8 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   await page.locator('#wpessential-fields-group-title').fill('Provider settings ' + RUN);
   const fixtures = [
     ['acf', {name:'summary', label:'Summary', type:'text', minlength:2, maxlength:120, required:1, trim:true}],
-    ['scf', {name:'rating', label:'Rating', type:'number', min:'-5', max:'5', integer:true}],
-    ['metabox', {id:'notes', name:'Notes', type:'textarea', maxlength:500, trim:false}],
+    ['scf', {name:'rating', label:'Rating', type:'number', min:'-5', max:'5', step:2, integer:true}],
+    ['metabox', {id:'notes', name:'Notes', type:'textarea', maxlength:500, rows:8, trim:false}],
     ['jetengine', {name:'region', title:'Region', type:'select', options:[{key:'north',value:'north',label:'North'},{key:'south',value:'south',label:'South'}], is_multiple:true}],
     ['redux', {id:'priority', title:'Priority', type:'radio', options:{low:'Low',high:'High'}}],
   ];
@@ -624,6 +651,16 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   const instructions = root.locator('textarea[data-wpessential-fields-field="instructions"][data-wpessential-fields-index="0"]');
   const help = 'Review summary ' + RUN;
   await instructions.fill(help);
+  const settings = root.locator('details.wpessential-fields-row-settings').nth(2);
+  await settings.evaluate(node => { node.open = true; });
+  const rules = settings.locator('.wpessential-fields-conditions');
+  for (const [index,expected] of ['north','south'].entries()) {
+    await rules.getByRole('button',{name:index ? 'Or' : 'Add condition',exact:true}).click();
+    const id = '#wpessential-fields-2-conditions-' + index + '-0-';
+    await rules.locator(id+'field').fill('summary');
+    await rules.locator(id+'operator').selectOption('contains');
+    await rules.locator(id+'value').fill(expected);
+  }
   await page.getByRole('button',{name:'Save field group'}).click();
   await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
   await openAdmin(page,'wpessential-fields');
@@ -643,6 +680,18 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   await expect(control(1,'max')).toHaveValue('5');
   await expect(control(1,'integer')).toBeChecked();
   await expect(control(2,'max_length')).toHaveValue('500');
+  await expect(control(1,'step')).toHaveValue('2');
+  await expect(control(2,'rows')).toHaveValue('8');
+  for (const [index,expected] of ['north','south'].entries()) {
+    const key = 'conditions-' + index + '-0-';
+    await expect(control(2,key+'field')).toHaveValue('summary');
+    await expect(control(2,key+'operator')).toHaveValue('contains');
+    await expect(control(2,key+'value')).toHaveValue(expected);
+  }
+  writeFileSync(resolve(evidenceDir,'advanced-verified.json'),JSON.stringify([
+    'fields.option.number_step','fields.option.textarea_rows',
+    ...['groups','field','operator','value'].map(key=>'fields.behavior.conditional_'+key)
+  ]));
   await expect(control(2,'trim')).not.toBeChecked();
   await expect(control(3,'multiple')).toBeChecked();
   await expect(control(3,'choices')).toHaveValue(/north : North/);
