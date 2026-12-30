@@ -39,6 +39,13 @@ foreach ([[$field,'step="0.2"'],[$dates,'min="2024-02-29"'],[$area,'rows="8"']] 
     $html=ob_get_clean();
     if (!str_contains($html,$needle)) throw new RuntimeException("Missing rendered constraint ".$needle);
 }
+$email = $build("email",[]);
+$url = $build("url",["allowed_schemes"=>["https"]]);
+$values->normalize($email,"audit@example.com");
+$reject(fn() => $values->normalize($email,"missing-domain"));
+$values->normalize($url,"https://example.com/");
+$reject(fn() => $values->normalize($url,"http://example.com/"));
+$reject(fn() => $values->normalize($url,"invalid"));
 echo "FIELD_LIMITS_PASS\n";
 
 $index = [];
@@ -97,7 +104,7 @@ for (const row of rows) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
-  for (const surface of ['advanced-verified','verified-range','verified-date','verified-text','verified-repeater','verified-group']) {
+  for (const surface of ['profile-verified','cpt-verified','advanced-verified','verified-range','verified-date','verified-text','verified-repeater','verified-group']) {
     assert.ok(controls[surface]?.length, 'Missing editor assertion '+surface);
     if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }
@@ -108,6 +115,12 @@ for (const row of rows) {
   if (controls['provider-roundtrip']?.length===5 && ['validation_min_length','validation_max_length','validation_min','validation_max','choices_static'].includes(row.id.replace('fields.behavior.',''))) matches.push(['imported settings','advanced provider assertions']);
   row.browser = controls['browser-results']?.[row.id];
   if (row.browser) assert.deepEqual(row.browser.checks,row.runtime,'UI and runtime disagree on '+row.id);
+  if (['fields.behavior.validation_email','fields.behavior.validation_url'].includes(row.id)) {
+    row.execution = 'WordPress accepted a valid input and rejected invalid input';
+  }
+  if (['fields.compat.dry_run','fields.compat.mapping_preview'].includes(row.id) && controls['profile-verified']?.length) {
+    row.execution = 'Preview checked before append and cancellation left the draft unchanged';
+  }
   row.evidence = matches;
   row.persistence = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
 

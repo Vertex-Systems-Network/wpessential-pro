@@ -615,6 +615,12 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
       for (const event of ['input','change']) el.dispatchEvent(new Event(event,{bubbles:true}));
     },value);
   }
+  const support = ['Custom fields','Page attributes','Post formats'];
+  for (const label of support) {
+    const box = form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'));
+    await box.evaluate(node => { if (!node.checked) node.click(); });
+    await expect(box).toBeChecked();
+  }
   const entered = await snapshot(form);
   await page.getByRole('button',{name:builder.save}).click();
   const row = page.locator('tr[data-wpessential-cpt-row]').filter({hasText:builder.key});
@@ -625,10 +631,13 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await page.getByRole('radio',{name:'Expert',exact:true}).click();
   const reopened=await snapshot(form);
   expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
+  for (const label of support) await expect(form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'))).toBeChecked();
+  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
   captureControls('cpt',entered,reopened);
 });
 
 if (evidenceDir) test('Provider settings survive a real draft save and reopen', async ({page}) => {
+  test.setTimeout(180000);
   const key = 'provider_' + RUN;
   await openAdmin(page,'wpessential-fields&view=edit');
   const root = page.locator('#wpessential-fields-root');
@@ -641,16 +650,37 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
     ['jetengine', {name:'region', title:'Region', type:'select', options:[{key:'north',value:'north',label:'North'},{key:'south',value:'south',label:'South'}], is_multiple:true}],
     ['redux', {id:'priority', title:'Priority', type:'radio', options:{low:'Low',high:'High'}}],
   ];
-  for (const [provider,record] of fixtures) {
+  const profiles = [
+    ['cmb2', {id:'contact_mail', name:'Contact mail', type:'text_email'}, 'email'],
+    ['pods', {name:'overview', label:'Overview', type:'paragraph'}, 'textarea'],
+    ['carbon_fields', {name:'caption', label:'Caption', type:'text'}, 'text'],
+    ['smart_custom_fields', {name:'summary_two', label:'Second summary', type:'text'}, 'text'],
+    ['cfs_atshift', {name:'long_note', label:'Long note', type:'textarea'}, 'textarea'],
+    ['acf_extended', {name:'accent', label:'Accent', type:'color_picker'}, 'color'],
+    ['piklist', {field:'contact_site', label:'Contact site', type:'url'}, 'url'],
+    ['toolset_types', {slug:'units', name:'Units', type:'numeric'}, 'number'],
+  ];
+  const identity = record => record.id || record.slug || record.field || record.name;
+  await page.getByRole('button',{name:'Import field structure'}).click();
+  const preview = page.getByRole('dialog',{name:'Import field structure'});
+  await preview.getByLabel('Field JSON').fill(JSON.stringify([{name:'probe',label:'Probe',type:'text',callback:'ignored'}]));
+  await expect(preview.getByText('Excluded field properties: callback')).toBeVisible();
+  await preview.getByRole('button',{name:'Cancel'}).click();
+  await expect(root.locator('[data-wpessential-fields-field="key"]')).toHaveCount(0);
+  for (const [provider,record,mapped] of [...fixtures,...profiles]) {
     await page.getByRole('button',{name:'Import field structure'}).click();
     const dialog=page.getByRole('dialog',{name:'Import field structure'});
     await dialog.getByLabel('Source plugin').selectOption(provider);
     await dialog.getByLabel('Field JSON').fill(JSON.stringify([record]));
+    if (mapped) {
+      await expect(dialog.getByRole('status')).toContainText(identity(record)+' · '+(record.label || record.name)+' · '+mapped+' ·');
+    }
     await dialog.getByRole('button',{name:'Append reviewed fields'}).click();
   }
   const instructions = root.locator('textarea[data-wpessential-fields-field="instructions"][data-wpessential-fields-index="0"]');
   const help = 'Review summary ' + RUN;
   await instructions.fill(help);
+  await root.locator('#wpessential-fields-revisions').check();
   const settings = root.locator('details.wpessential-fields-row-settings').nth(2);
   await settings.evaluate(node => { node.open = true; });
   const rules = settings.locator('.wpessential-fields-conditions');
@@ -672,6 +702,15 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   await expect(page.locator('#wpessential-fields-group-title')).toHaveValue('Provider settings ' + RUN);
   const control = (i,k) => page.locator('#wpessential-fields-'+i+'-'+k);
   await expect(instructions).toHaveValue(help);
+  await expect(root.locator('#wpessential-fields-revisions')).toBeChecked();
+  for (const [offset,[,record]] of profiles.entries()) {
+    const index = fixtures.length + offset;
+    await expect(root.locator('input[data-wpessential-fields-field="key"][data-wpessential-fields-index="'+index+'"]')).toHaveValue(identity(record));
+    await expect(root.locator('input[data-wpessential-fields-field="label"][data-wpessential-fields-index="'+index+'"]')).toHaveValue(record.label || record.name);
+  }
+  writeFileSync(resolve(evidenceDir,'profile-verified.json'),JSON.stringify([
+    ...profiles.map(([name])=>'fields.compat.'+name+'_import'),'fields.behavior.storage_revisions'
+  ]));
   writeFileSync(resolve(evidenceDir,'field-instructions.json'), JSON.stringify(['fields.field.instructions']));
   await expect(control(0,'required')).toBeChecked();
   await expect(control(0,'min_length')).toHaveValue('2');
