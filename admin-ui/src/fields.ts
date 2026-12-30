@@ -749,20 +749,25 @@ const importTypes: Record< string, Record< string, string > > = {
 	toolset_types: { numeric: 'number', email: 'email' },
 };
 
+function importProfile( provider: string ): [ string, string, string ] {
+	const profile = importProfiles[ provider ];
+	if ( ! profile || ! Object.prototype.hasOwnProperty.call( importProfiles, provider ) ) throw new Error( 'Unknown field provider.' );
+	return profile;
+}
+
 export function mapProviderFields( raw: unknown, provider: string ): JsonObject[] {
-	if ( ! Object.prototype.hasOwnProperty.call( importProfiles, provider ) ) throw new Error( 'Unknown field provider.' );
+	const [ , keyProperty, labelProperty ] = importProfile( provider );
 	const group: unknown = Array.isArray( raw ) && raw.length === 1 && isObject( raw[ 0 ] ) && Array.isArray( raw[ 0 ].fields ) ? raw[ 0 ] : raw;
 	const items: unknown = isObject( group ) ? group.fields : group;
 	if ( ! Array.isArray( items ) || ! items.length || items.length > 50 ) throw new Error( 'Choose one group with 1–50 fields.' );
 	const names = new Set< string >();
 	return items.map( ( item: unknown ): JsonObject => {
 		if ( ! isObject( item ) ) throw new Error( 'Invalid field record.' );
-		const [ , keyProperty, labelProperty ] = importProfiles[ provider ];
 		const key = stringValue( item, keyProperty );
 		const label = stringValue( item, labelProperty ).trim();
 		const source = stringValue( item, 'type' );
 		const aliases = importTypes[ provider ];
-		const type = aliases && Object.prototype.hasOwnProperty.call( aliases, source ) ? aliases[ source ] : source === 'color_picker' ? 'color' : source;
+		const type = aliases && Object.prototype.hasOwnProperty.call( aliases, source ) ? ( aliases[ source ] ?? source ) : source === 'color_picker' ? 'color' : source;
 		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
 		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'radio' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
 		names.add( key );
@@ -873,7 +878,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					if ( Array.isArray( items ) ) items.forEach( ( record: unknown, index: number ) => {
 						if ( ! isObject( record ) ) return;
 						const imported = candidates[ index ]?.settings;
-						const keys = new Set( [ 'type', ...importProfiles[ provider.value ].slice( 1 ) ] );
+						const keys = new Set( [ 'type', ...importProfile( provider.value ).slice( 1 ) ] );
 						if ( isObject( imported ) ) for ( const setting of Object.keys( imported ) ) {
 							for ( const key of accepted[ setting ] ?? [ setting ] ) keys.add( key );
 						}
@@ -886,7 +891,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					return candidates;
 				};
 				const update = (): JsonObject[] => {
-					const [ , keyProp, labelProp ] = importProfiles[ provider.value ];
+					const [ , keyProp, labelProp ] = importProfile( provider.value );
 					example.textContent = 'JSON example ' + JSON.stringify( [ { [ keyProp ]: 'subtitle', [ labelProp ]: 'Subtitle', type: 'text' } ] );
 					apply.disabled = true;
 					omissions.textContent = '';
