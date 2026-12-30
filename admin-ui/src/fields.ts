@@ -695,10 +695,18 @@ function providerSettings( item: JsonObject, type: string, provider: string ): J
 	if ( type === 'text' || type === 'textarea' ) {
 		bounds( 'min_length', 'max_length', item.min_length ?? item.minlength, item.max_length ?? item.maxlength, true );
 		flag( 'trim', item.trim );
+		if ( type === 'textarea' && item.rows !== undefined && item.rows !== '' ) {
+			bounds( 'rows', 'unused', item.rows, undefined, true );
+			if ( ! ( Number( settings.rows ) >= 1 && Number( settings.rows ) <= 100 ) ) throw new Error( 'Use 1–100 rows.' );
+		}
 	}
 	if ( type === 'number' || type === 'range' ) {
 		bounds( 'min', 'max', item.min, item.max );
 		flag( 'integer', item.integer );
+		if ( item.step !== undefined && item.step !== '' && item.step !== 'any' ) {
+			bounds( 'step', 'unused', item.step, undefined );
+			if ( ! ( Number( settings.step ) > 0 ) ) throw new Error( 'Step must be positive.' );
+		}
 	}
 	if ( type === 'select' || type === 'radio' ) {
 		const choices = item.choices ?? item.options;

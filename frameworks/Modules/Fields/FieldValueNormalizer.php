@@ -153,6 +153,16 @@ final class FieldValueNormalizer {
 		if ( $max !== null && $normalized > $max ) {
 			throw new InvalidArgumentException( sprintf( 'Field "%s" exceeds its maximum.', $field['key'] ) );
 		}
+		if ( isset( $settings['step'] ) && $settings['step'] !== 'any' ) {
+			$step = $this->optionalNumber( $settings['step'], 'step' );
+			if ( $step === null || $step <= 0 || ! is_finite( (float) $step ) ) {
+				throw new InvalidArgumentException( 'Invalid numeric step.' );
+			}
+			$units = ( $normalized - ( $min ?? 0 ) ) / $step;
+			if ( ! is_finite( $units ) || abs( $units - round( $units ) ) > min( 0.000001, 1e-10 * max( 1, abs( $units ) ) ) ) {
+				throw new InvalidArgumentException( 'Value must match the configured step.' );
+			}
+		}
 		return $normalized;
 	}
 
@@ -234,6 +244,10 @@ final class FieldValueNormalizer {
 		$date = DateTimeImmutable::createFromFormat( '!Y-m-d', $value );
 		if ( ! $date instanceof DateTimeImmutable || $date->format( 'Y-m-d' ) !== $value ) {
 			throw new InvalidArgumentException( sprintf( 'Field "%s" requires a valid YYYY-MM-DD date.', $field['key'] ) );
+		}
+		if ( ( isset( $field['settings']['min_date'] ) && $value < $field['settings']['min_date'] )
+			|| ( isset( $field['settings']['max_date'] ) && $value > $field['settings']['max_date'] ) ) {
+			throw new InvalidArgumentException( 'Date is outside the allowed interval.' );
 		}
 		return $value;
 	}

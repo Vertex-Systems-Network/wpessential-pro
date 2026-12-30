@@ -525,6 +525,22 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			setting( 'max_length' )( next );
 		} );
 	}
+	if ( type === 'textarea' ) {
+		bindNumber( 'rows', 'Visible rows (1–100)', settings.rows, true, setting( 'rows' ) );
+	}
+	if ( type === 'number' || type === 'range' ) {
+		bindNumber( 'step', 'Step from minimum or zero', settings.step, false, setting( 'step' ) );
+	}
+	if ( type === 'date' ) {
+		for ( const [ key, label ] of Object.entries( { min_date: 'Earliest day', max_date: 'Latest day' } ) ) {
+			const input = el( 'input' );
+			input.type = 'date';
+			input.id = id( key );
+			input.value = text( settings, key, '' );
+			input.addEventListener( 'input', () => setting( key )( input.value || undefined ) );
+			grid.append( labelled( label, input, 'Use day precision for date limits.' ) );
+		}
+	}
 	grid.append( conditionsEditor( settings, id( 'conditions' ) ) );
 	if ( type === 'group' || type === 'repeater' ) {
 		grid.append( subfieldsEditor( field, id( 'subfields' ) ) );
