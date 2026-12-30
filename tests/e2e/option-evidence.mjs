@@ -54,7 +54,7 @@ const alias = {
   'cpt.rest.revisions_controller':'rest_revisions_controller', 'cpt.rest.late_route_registration':'late_route_registration',
   'cpt.editor.template_lock':'template_lock','cpt.urls.rewrite_slug':'rewrite_slug','cpt.urls.rewrite_enabled':'rewrite_enabled',
 };
-const totals = {};
+import { reconcile } from './option-review.mjs';
 for (const row of rows) {
   const module = row.id.split('.')[0];
   const hint = alias[row.id] ?? (/^[a-z_]+$/.test(row.notes) ? row.notes : null);
@@ -65,6 +65,7 @@ for (const row of rows) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
+  if (controls['field-instructions']?.includes(row.id)) matches.push(['fields', 'reopened description']);
   if (controls['columns-verified']?.includes(row.id)) matches.push(['columns',row.id]);
   if (controls['provider-roundtrip']?.includes(row.id)) matches.push(['imported settings','saved and reopened']);
   const preview = controls['provider-previews']?.some(p=>row.id==='fields.compat_'+p+'_import');
@@ -73,9 +74,15 @@ for (const row of rows) {
   if (row.browser) assert.deepEqual(row.browser.checks,row.runtime,'UI and runtime disagree on '+row.id);
   row.evidence = matches;
   row.persistence = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
-  totals[row.persistence]=(totals[row.persistence]??0)+1;
+
 }
-writeFileSync(join(dir,'results.json'),JSON.stringify({registryTotals,totals,rows},null,2));
+assert.deepEqual(controls['field-instructions'], ['fields.field.instructions']);
+assert.ok(controls['columns-verified'].includes('columns.text.truncate'));
+const restoredControlKeys = Object.fromEntries(Object.entries(controls).filter(([key]) =>
+  ['cpt','columns','relations'].includes(key) || /^fields-/.test(key)));
+const {totals, review} = reconcile(rows);
+console.log('OPTION_REVIEW',JSON.stringify(review));
+writeFileSync(join(dir,'results.json'),JSON.stringify({registryTotals,totals,review,restoredControlKeys,rows},null,2));
 assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
 console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
