@@ -727,20 +727,47 @@ function providerSettings( item: JsonObject, type: string, provider: string ): J
 	return settings;
 }
 
+// Input is a field list exported to JSON. Never load PHP or provider callbacks.
+const importProfiles: Record< string, [ string, string, string ] > = {
+	acf: [ 'ACF', 'name', 'label' ],
+	scf: [ 'Secure Custom Fields', 'name', 'label' ],
+	metabox: [ 'Meta Box', 'id', 'name' ],
+	jetengine: [ 'JetEngine', 'name', 'title' ],
+	redux: [ 'Redux', 'id', 'title' ],
+	cmb2: [ 'CMB2', 'id', 'name' ],
+	pods: [ 'Pods', 'name', 'label' ],
+	carbon_fields: [ 'Carbon Fields', 'name', 'label' ],
+	smart_custom_fields: [ 'Smart Custom Fields', 'name', 'label' ],
+	cfs_atshift: [ 'Custom Field Suite', 'name', 'label' ],
+	acf_extended: [ 'ACF Extended', 'name', 'label' ],
+	piklist: [ 'Piklist', 'field', 'label' ],
+	toolset_types: [ 'Toolset Types', 'slug', 'name' ],
+};
+const importTypes: Record< string, Record< string, string > > = {
+	cmb2: { text_email: 'email', text_url: 'url', textarea_small: 'textarea', colorpicker: 'color' },
+	pods: { paragraph: 'textarea', website: 'url' },
+	toolset_types: { numeric: 'number', email: 'email' },
+};
+
+function importProfile( provider: string ): [ string, string, string ] {
+	const profile = importProfiles[ provider ];
+	if ( ! profile || ! Object.prototype.hasOwnProperty.call( importProfiles, provider ) ) throw new Error( 'Unknown field provider.' );
+	return profile;
+}
+
 export function mapProviderFields( raw: unknown, provider: string ): JsonObject[] {
-	if ( ! [ 'acf', 'scf', 'metabox', 'jetengine', 'redux' ].includes( provider ) ) throw new Error( 'Unknown field provider.' );
+	const [ , keyProperty, labelProperty ] = importProfile( provider );
 	const group: unknown = Array.isArray( raw ) && raw.length === 1 && isObject( raw[ 0 ] ) && Array.isArray( raw[ 0 ].fields ) ? raw[ 0 ] : raw;
 	const items: unknown = isObject( group ) ? group.fields : group;
 	if ( ! Array.isArray( items ) || ! items.length || items.length > 50 ) throw new Error( 'Choose one group with 1–50 fields.' );
 	const names = new Set< string >();
 	return items.map( ( item: unknown ): JsonObject => {
 		if ( ! isObject( item ) ) throw new Error( 'Invalid field record.' );
-		const acf = provider === 'acf' || provider === 'scf';
-		const jet = provider === 'jetengine';
-		const key = stringValue( item, acf || jet ? 'name' : 'id' );
-		const label = stringValue( item, provider === 'metabox' ? 'name' : provider === 'redux' || jet ? 'title' : 'label' ).trim();
+		const key = stringValue( item, keyProperty );
+		const label = stringValue( item, labelProperty ).trim();
 		const source = stringValue( item, 'type' );
-		const type = source === 'color_picker' ? 'color' : source;
+		const aliases = importTypes[ provider ];
+		const type = aliases && Object.prototype.hasOwnProperty.call( aliases, source ) ? ( aliases[ source ] ?? source ) : source === 'color_picker' ? 'color' : source;
 		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
 		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'radio' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
 		names.add( key );
@@ -818,7 +845,8 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 				intro.textContent = 'Paste one JSON group or field list. Only the settings shown below transfer. Reconfigure access and location rules before publishing. No values, callbacks or executable markup are imported.';
 				const provider = document.createElement( 'select' );
 				provider.setAttribute( 'aria-label', 'Source plugin' );
-				for ( const [ id, label ] of Object.entries( { acf: 'ACF', scf: 'Secure Custom Fields', metabox: 'Meta Box', jetengine: 'JetEngine', redux: 'Redux' } ) ) provider.add( new Option( label, id ) );
+				for ( const [ id, [ label ] ] of Object.entries( importProfiles ) ) provider.add( new Option( label, id ) );
+				const example = document.createElement( 'p' );
 				const source = document.createElement( 'textarea' );
 				source.setAttribute( 'aria-label', 'Field JSON' );
 				source.className = 'large-text';
@@ -850,7 +878,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					if ( Array.isArray( items ) ) items.forEach( ( record: unknown, index: number ) => {
 						if ( ! isObject( record ) ) return;
 						const imported = candidates[ index ]?.settings;
-						const keys = new Set( [ 'type', 'name', 'id', 'label', 'title' ] );
+						const keys = new Set( [ 'type', ...importProfile( provider.value ).slice( 1 ) ] );
 						if ( isObject( imported ) ) for ( const setting of Object.keys( imported ) ) {
 							for ( const key of accepted[ setting ] ?? [ setting ] ) keys.add( key );
 						}
@@ -863,6 +891,8 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					return candidates;
 				};
 				const update = (): JsonObject[] => {
+					const [ , keyProp, labelProp ] = importProfile( provider.value );
+					example.textContent = 'JSON example ' + JSON.stringify( [ { [ keyProp ]: 'subtitle', [ labelProp ]: 'Subtitle', type: 'text' } ] );
 					apply.disabled = true;
 					omissions.textContent = '';
 					try {
@@ -886,7 +916,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					dialog.close();
 					builderForm.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 				};
-				dialog.append( intro, provider, source, status, omissions, apply, cancel );
+				dialog.append( intro, provider, example, source, status, omissions, apply, cancel );
 				dialog.onclose = () => dialog.remove();
 				document.body.append( dialog );
 				update();
