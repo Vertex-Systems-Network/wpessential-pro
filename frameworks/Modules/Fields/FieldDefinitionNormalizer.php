@@ -52,6 +52,31 @@ final class FieldDefinitionNormalizer {
 			$settings = array_replace( $preset->defaults, $settings );
 		}
 
+		if ( in_array( $type, [ 'group', 'repeater' ], true ) ) {
+			if ( isset( $settings['row_layout'] ) && ! in_array( $settings['row_layout'], [ 'stack', 'grid' ], true ) ) {
+				throw new InvalidArgumentException( 'Choose a stacked or grid layout.' );
+			}
+			foreach ( [ 'start_collapsed', 'allow_duplicate', 'allow_reorder' ] as $flag ) {
+				if ( isset( $settings[ $flag ] ) && ! is_bool( $settings[ $flag ] ) ) {
+					throw new InvalidArgumentException( 'Row flags must be boolean.' );
+				}
+			}
+			foreach ( [ 'row_label', 'button_label' ] as $name ) {
+				if ( isset( $settings[ $name ] ) && ( ! is_string( $settings[ $name ] ) || strlen( $settings[ $name ] ) > 160 || preg_match( '/[<>[:cntrl:]]/', $settings[ $name ] ) ) ) {
+					throw new InvalidArgumentException( 'Use a short plain-text row label.' );
+				}
+			}
+			if ( $type === 'repeater' ) {
+				foreach ( [ 'min_rows', 'max_rows' ] as $name ) {
+					if ( isset( $settings[ $name ] ) ) {
+						$this->nonNegativeInt( $settings[ $name ], $name );
+					}
+				}
+				if ( isset( $settings['min_rows'], $settings['max_rows'] ) && $settings['min_rows'] > $settings['max_rows'] ) {
+					throw new InvalidArgumentException( 'Minimum rows exceeds maximum rows.' );
+				}
+			}
+		}
 		if ( in_array( $type, [ 'file', 'image' ], true ) ) {
 			foreach ( [ 'bytes', 'width', 'height' ] as $unit ) {
 				$low = 'min_' . $unit;

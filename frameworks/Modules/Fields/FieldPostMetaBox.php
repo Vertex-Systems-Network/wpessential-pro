@@ -178,30 +178,89 @@ final class FieldPostMetaBox {
 			return;
 		}
 		self::$scriptPrinted = true;
+		wp_print_inline_script_tag( <<<'JS'
+document.addEventListener('click',function(event){
+  const button=event.target.closest('button[data-wpe-row-action]');
+  if(!button)return;
+  const box=button.closest('[data-wpe-row-prefix]');
+  if(!box)return;
+  const rows=()=>Array.from(box.querySelectorAll(':scope > fieldset'));
+  const action=button.dataset.wpeRowAction;
+  const row=button.closest('fieldset.wpessential-fields-container-row');
+  const all=rows();
+  const index=all.indexOf(row);
+  const add=box.querySelector('[data-wpe-row-action="add"]');
+  if(action==='up'&&index>0)box.insertBefore(row,all[index-1]);
+  if(action==='down'&&index>=0&&index+1<all.length)box.insertBefore(all[index+1],row);
+  if(action==='add'||action==='duplicate'){
+    const max=Number(box.dataset.wpeMaxRows);
+    if(max>=0&&all.length>=max)return;
+    const source=action==='add'?all[0]:row;
+    const copy=source.cloneNode(true);
+    const original=source.querySelectorAll('input,textarea,select');
+    copy.querySelectorAll('input,textarea,select').forEach((input,i)=>{
+      if(input.type==='hidden')return;
+      if(input.type==='checkbox'||input.type==='radio')input.checked=action==='duplicate'&&original[i].checked;
+      else if(input.tagName==='SELECT')Array.from(input.options).forEach((opt,j)=>{opt.selected=action==='duplicate'?original[i].options[j].selected:opt.value==='';});
+      else input.value=action==='duplicate'?original[i].value:'';
+    });
+    box.insertBefore(copy,action==='add'?add:row.nextElementSibling);
+  }
+  if(action==='remove'&&index>=0){
+    if(all.length>1)row.remove();
+    else row.querySelectorAll('input:not([type=hidden]),textarea,select').forEach(input=>{
+      if(input.type==='checkbox'||input.type==='radio')input.checked=false;
+      else input.value='';
+    });
+  }
+  rows().forEach((current,n)=>{
+    current.querySelector('legend').textContent=box.dataset.wpeRowLabel+' '+(n+1);
+    current.querySelectorAll('[name]').forEach(el=>{
+      const suffix=el.name.slice(box.dataset.wpeRowPrefix.length);
+      el.name=box.dataset.wpeRowPrefix+'['+n+']'+suffix.slice(suffix.indexOf(']')+1);
+    });
+    current.querySelectorAll('[id],label[for]').forEach(el=>{
+      const attr=el.hasAttribute('id')?'id':'for';
+      const suffix=el.getAttribute(attr).slice(box.id.length+1);
+      el.setAttribute(attr,box.id+'-'+n+suffix.slice(suffix.indexOf('-')));
+    });
+  });
+  box.dispatchEvent(new Event('change',{bubbles:true}));
+});
+JS
+		);
 		// phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- tiny inline behavior for this box only.
 		echo "<script>(function(){function val(row){var out=[];row.querySelectorAll('input,select,textarea').forEach(function(el){if(el.type==='hidden'&&row.querySelector('input[type=checkbox][name=\"'+el.name+'\"]'))return;if((el.type==='checkbox'||el.type==='radio')&&!el.checked)return;if(el.multiple){Array.from(el.selectedOptions).forEach(function(o){out.push(o.value)});return}out.push(el.value)});return out}function ok(rule,list){var empty=list.filter(function(v){return v!==''&&v!=='0'}).length===0;switch(rule.operator){case '==':return list.indexOf(rule.value)>-1;case '!=':return list.indexOf(rule.value)===-1;case 'empty':return empty;case 'not_empty':return !empty;case 'contains':return rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)>-1});case 'not_contains':return !(rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)>-1}));case 'starts_with':return rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)===0});case 'ends_with':return rule.value!==''&&list.some(function(v){return v.length>=rule.value.length&&v.slice(-rule.value.length)===rule.value});case '>':return list.some(function(v){return v!==''&&!isNaN(v)&&+v>+rule.value});case '>=':return list.some(function(v){return v!==''&&!isNaN(v)&&+v>=+rule.value});case '<':return list.some(function(v){return v!==''&&!isNaN(v)&&+v<+rule.value});case '<=':return list.some(function(v){return v!==''&&!isNaN(v)&&+v<=+rule.value});case 'in':var a=rule.value.split(',').map(function(x){return x.trim()});return list.some(function(v){return a.indexOf(v)>-1});case 'not_in':var b=rule.value.split(',').map(function(x){return x.trim()});return !list.some(function(v){return b.indexOf(v)>-1});}return false}function run(box){var rows={};box.querySelectorAll('tr[data-wpe-key]').forEach(function(r){rows[r.dataset.wpeKey]=r});box.querySelectorAll('tr[data-wpe-conditions]').forEach(function(r){var groups=JSON.parse(r.dataset.wpeConditions);var show=groups.some(function(g){return g.every(function(rule){var src=rows[rule.field];return ok(rule,src&&src.style.display!=='none'?val(src):[])})});r.style.display=show?'':'none';r.querySelectorAll('input,select,textarea').forEach(function(el){el.disabled=!show})})}document.querySelectorAll('.form-table').forEach(function(box){if(!box.querySelector('tr[data-wpe-conditions]'))return;run(box);box.addEventListener('change',function(){run(box)});box.addEventListener('input',function(){run(box)})})})();(function(){var L={hide:'" . esc_js( __( 'Hide field keys', 'wpessential' ) ) . "',show:'" . esc_js( __( 'Show field keys', 'wpessential' ) ) . "',copied:'" . esc_js( __( 'Copied', 'wpessential' ) ) . "'};function hidden(){try{return localStorage.getItem('wpeFieldKeys')==='hidden'}catch(e){return false}}function apply(){var h=hidden();document.querySelectorAll('.wpe-field-key').forEach(function(k){k.style.display=h?'none':'block'});document.querySelectorAll('.wpe-field-keys-toggle').forEach(function(b){b.textContent=h?L.show:L.hide;b.setAttribute('aria-pressed',h?'false':'true')})}document.querySelectorAll('.form-table').forEach(function(t){if(!t.querySelector('.wpe-field-key'))return;var b=document.createElement('button');b.type='button';b.className='button-link wpe-field-keys-toggle';b.addEventListener('click',function(){try{localStorage.setItem('wpeFieldKeys',hidden()?'shown':'hidden')}catch(e){}apply()});var p=document.createElement('p');p.style.textAlign='right';p.style.margin='0';p.appendChild(b);t.parentNode.insertBefore(p,t)});document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.wpe-field-key-copy');if(!b)return;var k=b.getAttribute('data-key');var done=function(){var s=b.querySelector('.screen-reader-text');b.title=L.copied;if(s){s.textContent=L.copied}};if(navigator.clipboard){navigator.clipboard.writeText(k).then(done)}else{var i=document.createElement('textarea');i.value=k;document.body.appendChild(i);i.select();document.execCommand('copy');i.remove();done()}});apply()})();</script>";
 	}
 
 	/**
-	 * A group shows its subfields once; a repeater shows every saved row plus one empty row to add the next.
-	 *
-	 * shortcut: rows are added one per save and removed by clearing them, upgrade to a JS add/remove/reorder UI next.
+	 * Render group and repeater inputs. Keep a blank row for no-script editing when capacity permits.
 	 *
 	 * @param array<string,mixed> $field
 	 */
 	private static function renderContainer( string $type, array $field, string $id, string $name, mixed $value ): void {
 		$subfields = array_values( array_filter( (array) ( $field['subfields'] ?? [] ), static fn ( mixed $sub ): bool => is_array( $sub ) && isset( self::INPUTS[ (string) ( $sub['type'] ?? '' ) ] ) && ! in_array( $sub['type'], [ 'group', 'repeater' ], true ) ) );
 		$rows      = $type === 'group' ? [ is_array( $value ) ? $value : [] ] : array_values( array_filter( is_array( $value ) ? $value : [], 'is_array' ) );
-		if ( $type === 'repeater' ) {
+		$settings = $field['settings'] ?? [];
+		$max = $settings['max_rows'] ?? -1;
+		$label = $settings['row_label'] ?? __( 'Row', 'wpessential' );
+		$collapsed = $type === 'group' && ( $settings['start_collapsed'] ?? false );
+		if ( $collapsed ) {
+			echo '<details><summary>' . esc_html( (string) ( $field['label'] ?? $field['key'] ) ) . '</summary>';
+		}
+		if ( $type === 'repeater' && ( $max < 0 || count( $rows ) < $max ) ) {
 			$rows[] = [];
 		}
-		echo '<div id="' . esc_attr( $id ) . '" class="wpessential-fields-container">';
+		echo '<div id="' . esc_attr( $id ) . '" class="wpessential-fields-container" data-wpe-row-prefix="' . esc_attr( $name ) . '" data-wpe-max-rows="' . esc_attr( (string) $max ) . '" data-wpe-row-label="' . esc_attr( $label ) . '">';
 		foreach ( $rows as $index => $row ) {
 			$rowName = $type === 'group' ? $name : $name . '[' . $index . ']';
 			echo '<fieldset class="wpessential-fields-container-row" style="border:1px solid #c3c4c7;padding:8px 12px;margin:0 0 8px">';
 			if ( $type === 'repeater' ) {
-				$legend = $index === count( $rows ) - 1 ? __( 'New row', 'wpessential' ) : sprintf( /* translators: %d: row number */ __( 'Row %d', 'wpessential' ), $index + 1 );
+				$legend = $label . ' ' . ( $index + 1 );
 				echo '<legend>' . esc_html( $legend ) . '</legend>';
+			}
+			if ( ( $settings['row_layout'] ?? '' ) === 'grid' ) {
+				echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px">';
 			}
 			foreach ( $subfields as $sub ) {
 				$subType = (string) $sub['type'];
@@ -222,9 +281,32 @@ final class FieldPostMetaBox {
 				}
 				echo '</p>';
 			}
+			if ( ( $settings['row_layout'] ?? '' ) === 'grid' ) {
+				echo '</div>';
+			}
+			if ( $type === 'repeater' ) {
+				$actions = [];
+				if ( ! empty( $settings['allow_reorder'] ) ) {
+					$actions['up'] = __( 'Move up', 'wpessential' );
+					$actions['down'] = __( 'Move down', 'wpessential' );
+				}
+				if ( ! empty( $settings['allow_duplicate'] ) ) {
+					$actions['duplicate'] = __( 'Duplicate row', 'wpessential' );
+				}
+				$actions['remove'] = __( 'Remove row', 'wpessential' );
+				foreach ( $actions as $action => $text ) {
+					echo '<button type="button" class="button" data-wpe-row-action="' . esc_attr( $action ) . '">' . esc_html( $text ) . '</button> ';
+				}
+			}
 			echo '</fieldset>';
 		}
+		if ( $type === 'repeater' && $rows !== [] ) {
+			echo '<button type="button" class="button" data-wpe-row-action="add">' . esc_html( $settings['button_label'] ?? __( 'Add row', 'wpessential' ) ) . '</button>';
+		}
 		echo '</div>';
+		if ( $collapsed ) {
+			echo '</details>';
+		}
 	}
 
 	/** @param array<string,mixed> $field */

@@ -587,6 +587,22 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	}
 	grid.append( conditionsEditor( settings, id( 'conditions' ) ) );
 	if ( type === 'group' || type === 'repeater' ) {
+		const layout = selectBox( id( 'row_layout' ), [ [ 'stack', 'Stacked' ], [ 'grid', 'Responsive grid' ] ], text( settings, 'row_layout', 'stack' ) );
+		layout.addEventListener( 'change', () => setting( 'row_layout' )( layout.value === 'stack' ? undefined : layout.value ) );
+		grid.append( labelled( 'Subfield layout', layout ) );
+		if ( type === 'group' ) {
+			bindTick( 'start_collapsed', 'Start group collapsed', settings.start_collapsed === true, setting( 'start_collapsed' ) );
+		} else {
+			bindTick( 'allow_duplicate', 'Allow duplicating a row', settings.allow_duplicate === true, setting( 'allow_duplicate' ) );
+			bindTick( 'allow_reorder', 'Allow reordering rows', settings.allow_reorder === true, setting( 'allow_reorder' ) );
+			for ( const [ key, label ] of Object.entries( { row_label: 'Row label', button_label: 'Add row button label' } ) ) {
+				const control = el( 'input' );
+				control.id = id( key );
+				control.value = text( settings, key, '' );
+				control.addEventListener( 'input', () => setting( key )( control.value.trim() || undefined ) );
+				grid.append( labelled( label, control ) );
+			}
+		}
 		grid.append( subfieldsEditor( field, id( 'subfields' ) ) );
 		if ( type === 'repeater' ) {
 			bindNumber( 'min_rows', 'Minimum rows', settings.min_rows, true, setting( 'min_rows' ) );
