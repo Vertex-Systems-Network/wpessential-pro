@@ -124,12 +124,18 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         'wpessential-fields-status': 'draft',
         'wpessential-fields-storage-mode': null,
       });
+      const target = {range:'term',datetime:'user',image:'post'}[type];
+      const mode = root.locator('#wpessential-fields-storage-mode');
+      if (evidenceDir && target) await mode.selectOption('native_'+target+'_meta');
       const extra = {
         range: {min:'2',max:'20',step:'0.5'},
-        date: {min_date:'2026-01-01',max_date:'2026-12-31'},
-        text: {min_clones:'1',max_clones:'4',add_button_label:'Add subtitle'},
-        group: {'subfields-0-label':'Subtitle','subfields-0-key':'subtitle'},
-        repeater: {'subfields-0-label':'Subtitle','subfields-0-key':'subtitle',min_rows:'1',max_rows:'6'},
+        date: {min_date:'2026-01-01',max_date:'2026-12-31',allowed_days:'1, 3, 5',excluded_dates:'2026-05-01'},
+        datetime: {min_datetime:'2026-01-01T01:30',max_datetime:'2026-12-31T12:30'},
+        image: {mime_types:'image/png, image/jpeg',min_width:'10',max_width:'900',min_height:'12',max_height:'800',min_bytes:'120',max_bytes:'1000000'},
+        file: {mime_types:'application/pdf',min_bytes:'10',max_bytes:'123456'},
+        text: {text_pattern:'digits',input_type:'tel',min_clones:'1',max_clones:'4',add_button_label:'Add subtitle'},
+        group: {row_layout:'grid','subfields-0-label':'Subtitle','subfields-0-key':'subtitle'},
+        repeater: {row_layout:'grid',button_label:'Add chapter',row_label:'Chapter','subfields-0-label':'Subtitle','subfields-0-key':'subtitle',min_rows:'1',max_rows:'6'},
       }[type];
       const at = key => root.locator('#wpessential-fields-0-'+key);
       if (evidenceDir && extra) {
@@ -138,7 +144,15 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         if (type==='text') await at('cloneable').check();
         if (type==='date') await at('precision').selectOption('day');
         if (type==='group' || type==='repeater') await panel.getByRole('button',{name:'Add subfield'}).click();
-        for (const [key,value] of Object.entries(extra)) await at(key).fill(value);
+        if (type==='group') await at('start_collapsed').check();
+        if (type==='repeater') {
+          await at('allow_reorder').check();
+          await at('allow_duplicate').check();
+        }
+        for (const [key,value] of Object.entries(extra)) {
+          if (['input_type','text_pattern','row_layout'].includes(key)) await at(key).selectOption(value);
+          else await at(key).fill(value);
+        }
       }
       const entered = await snapshot(root);
       await page.getByRole('button', { name: 'Save field group' }).click();
@@ -150,13 +164,23 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       await expect(root).toHaveAttribute('data-wpessential-enhanced', 'ready');
       if (evidenceDir && extra) {
         for (const [key,value] of Object.entries(extra)) await expect(at(key)).toHaveValue(value);
+        if (type==='group') await expect(at('start_collapsed')).toBeChecked();
+        if (type==='repeater') {
+          await expect(at('allow_reorder')).toBeChecked();
+          await expect(at('allow_duplicate')).toBeChecked();
+        }
+        if (target) await expect(mode).toHaveValue('native_'+target+'_meta');
         const ids = {
           range:['option.range_min','option.range_max','option.range_step'],
-          date:['option.date_min','option.date_max'],
-          text:['behavior.repeat_min','behavior.repeat_max','behavior.repeat_add_button'],
-          group:['option.group_subfields'],
-          repeater:['option.repeater_subfields','option.repeater_min_rows','option.repeater_max_rows']
+          date:['option.date_min','option.date_max','option.advanced_date_excluded_dates','option.advanced_date_allowed_days'],
+          datetime:['option.datetime_min','option.datetime_max'],
+          image:['option.media_mime_types','option.media_min_size','option.media_max_size','option.media_min_dimensions','option.media_max_dimensions'],
+          file:['behavior.validation_file_size','behavior.validation_mime'],
+          text:['option.text_pattern','behavior.validation_pattern','option.text_input_type','behavior.repeat_min','behavior.repeat_max','behavior.repeat_add_button'],
+          group:['option.group_subfields','option.group_layout','option.group_collapsed'],
+          repeater:['option.repeater_layout','option.repeater_button_label','option.repeater_row_label','option.repeater_sortable','option.repeater_duplicate_row','option.repeater_subfields','option.repeater_min_rows','option.repeater_max_rows']
         };
+        if (target) ids[type].push('market2.target_'+target);
         writeFileSync(resolve(evidenceDir,'verified-'+type+'.json'),JSON.stringify(ids[type].map(id=>'fields.'+id)));
       }
       captureControls('fields-' + type, entered, await snapshot(root));
@@ -801,4 +825,41 @@ if (evidenceDir) test('650 option identities: live option search, tiers, exclusi
   }
   expect(Object.keys(results)).toHaveLength(650);
   writeFileSync(resolve(evidenceDir,'browser-results.json'),JSON.stringify(results));
+});
+
+if (evidenceDir) test('WordPress repeater preserves order and unique names through row actions', async ({page}) => {
+  const php = String.raw`
+    $field=["type"=>"repeater","key"=>"chapters","uuid"=>"chapters","label"=>"Chapters",
+      "settings"=>["max_rows"=>3,"allow_duplicate"=>true,"allow_reorder"=>true,"row_label"=>"Chapter","button_label"=>"Add chapter"],
+      "subfields"=>[["type"=>"text","key"=>"title","label"=>"Title"]]];
+    ob_start();
+    echo "<table>";
+    \WPEssential\Modules\Fields\FieldPostMetaBox::renderRows([$field],"audit",static fn()=>[["title"=>"One"]]);
+    echo "</table>";
+    \WPEssential\Modules\Fields\FieldPostMetaBox::printConditionsScript();
+    echo "WPE_ROWS_START".base64_encode(ob_get_clean())."WPE_ROWS_END";
+  `;
+  const output=wp(`eval 'eval(base64_decode("${Buffer.from(php).toString('base64')}"));'`);
+  const encoded=output.match(/WPE_ROWS_START([A-Za-z0-9+/=]+)WPE_ROWS_END/);
+  expect(encoded).toBeTruthy();
+  await page.setContent(Buffer.from(encoded[1],'base64').toString());
+  const rows=page.locator('.wpessential-fields-container-row');
+  const titles=rows.locator('input[type=text]');
+  const act=async(i,action)=>rows.nth(i).locator('[data-wpe-row-action="'+action+'"]').click();
+  await expect(rows).toHaveCount(2);
+  await titles.nth(1).fill('Two');
+  await act(1,'up');
+  await expect(titles.first()).toHaveValue('Two');
+  await act(1,'duplicate');
+  await expect(titles.nth(2)).toHaveValue('One');
+  await page.getByRole('button',{name:'Add chapter'}).click();
+  await expect(rows).toHaveCount(3);
+  await act(0,'remove');
+  await page.getByRole('button',{name:'Add chapter'}).click();
+  await expect(titles.nth(2)).toHaveValue('');
+  for(let i=0;i<3;i++){
+    await expect(titles.nth(i)).toHaveAttribute('name','audit[chapters]['+i+'][title]');
+    await expect(titles.nth(i)).toHaveAttribute('id','wpe-field-chapters-'+i+'-title');
+    await expect(rows.nth(i).locator('label')).toHaveAttribute('for','wpe-field-chapters-'+i+'-title');
+  }
 });

@@ -104,6 +104,17 @@ final class FieldValueNormalizer {
 		if ( $max !== null && $length > $max ) {
 			throw new InvalidArgumentException( sprintf( 'Field "%s" exceeds its maximum length.', $field['key'] ) );
 		}
+		if ( $field['type'] === 'text' && isset( $settings['text_pattern'] ) ) {
+			$pattern = match ( $settings['text_pattern'] ) {
+				'digits' => '/^[0-9]+$/D',
+				'slug' => '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',
+				'letters' => '/^[\p{L}\p{M} ]+$/uD',
+				default => null,
+			};
+			if ( $pattern === null || preg_match( $pattern, $value ) !== 1 ) {
+				throw new InvalidArgumentException( 'Text does not match the selected pattern.' );
+			}
+		}
 		return $value;
 	}
 
@@ -245,6 +256,10 @@ final class FieldValueNormalizer {
 		if ( ! $date instanceof DateTimeImmutable || $date->format( 'Y-m-d' ) !== $value ) {
 			throw new InvalidArgumentException( sprintf( 'Field "%s" requires a valid YYYY-MM-DD date.', $field['key'] ) );
 		}
+		if ( in_array( $value, $field['settings']['excluded_dates'] ?? [], true )
+			|| ( isset( $field['settings']['allowed_days'] ) && ! in_array( (int) $date->format( 'N' ), $field['settings']['allowed_days'], true ) ) ) {
+			throw new InvalidArgumentException( 'This day is unavailable.' );
+		}
 		if ( ( isset( $field['settings']['min_date'] ) && $value < $field['settings']['min_date'] )
 			|| ( isset( $field['settings']['max_date'] ) && $value > $field['settings']['max_date'] ) ) {
 			throw new InvalidArgumentException( 'Date is outside the allowed interval.' );
@@ -272,6 +287,11 @@ final class FieldValueNormalizer {
 		}
 		if ( preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/', $value ) !== 1 ) {
 			throw new InvalidArgumentException( sprintf( 'Field "%s" requires an explicit timezone offset.', $field['key'] ) );
+		}
+		$minute = $instant->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i' );
+		if ( ( isset( $field['settings']['min_datetime'] ) && $minute < $field['settings']['min_datetime'] )
+			|| ( isset( $field['settings']['max_datetime'] ) && $minute > $field['settings']['max_datetime'] ) ) {
+			throw new InvalidArgumentException( 'Date and time are outside the permitted UTC minutes.' );
 		}
 		return $instant->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s\Z' );
 	}
@@ -316,7 +336,32 @@ final class FieldValueNormalizer {
 		if ( filter_var( $value, FILTER_VALIDATE_INT, [ 'options' => [ 'min_range' => 1 ] ] ) === false ) {
 			throw new InvalidArgumentException( sprintf( 'Field "%s" requires a positive WordPress object ID.', $field['key'] ) );
 		}
-		return (int) $value;
+		$id = (int) $value;
+		$settings = $field['settings'];
+		if ( in_array( $field['type'], [ 'file', 'image' ], true )
+			&& array_intersect( array_keys( $settings ), [ 'mime_types', 'min_bytes', 'max_bytes', 'min_width', 'max_width', 'min_height', 'max_height' ] ) ) {
+			if ( ! function_exists( 'wp_get_attachment_metadata' ) || get_post_type( $id ) !== 'attachment' ) {
+				throw new InvalidArgumentException( 'Media constraints require an existing attachment.' );
+			}
+			$mime = get_post_mime_type( $id );
+			if ( ! is_string( $mime ) || ( $field['type'] === 'image' && ! str_starts_with( $mime, 'image/' ) )
+				|| ( isset( $settings['mime_types'] ) && ! in_array( $mime, $settings['mime_types'], true ) ) ) {
+				throw new InvalidArgumentException( 'Media type is not allowed.' );
+			}
+			$meta = wp_get_attachment_metadata( $id );
+			foreach ( [ 'bytes' => 'filesize', 'width' => 'width', 'height' => 'height' ] as $unit => $key ) {
+				$min = $settings[ 'min_' . $unit ] ?? null;
+				$max = $settings[ 'max_' . $unit ] ?? null;
+				if ( $min === null && $max === null ) {
+					continue;
+				}
+				$actual = $meta[ $key ] ?? null;
+				if ( ! is_numeric( $actual ) || ( $min !== null && $actual < $min ) || ( $max !== null && $actual > $max ) ) {
+					throw new InvalidArgumentException( 'Missing or out-of-range attachment metadata for ' . $unit );
+				}
+			}
+		}
+		return $id;
 	}
 
 	/** @param array<string,mixed> $field @return list<int> */
