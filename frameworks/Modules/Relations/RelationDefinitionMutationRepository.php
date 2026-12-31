@@ -38,7 +38,7 @@ final readonly class RelationDefinitionMutationRepository implements DefinitionR
 		$existing = $this->definitions->get( $definition->id );
 		$oldNetwork = ( $existing?->payload['multisite_scope'] ?? 'site' ) === 'network';
 		$newNetwork = ( $definition->payload['multisite_scope'] ?? 'site' ) === 'network';
-		if ( ( $oldNetwork || $newNetwork ) && ( ( $existing !== null && $existing->status->value !== 'draft' ) || $definition->status->value !== 'draft' )
+		if ( ( ( $oldNetwork && $existing?->status->value !== 'draft' ) || ( $newNetwork && $definition->status->value !== 'draft' ) )
 			&& ! RelationOwnership::authorized() ) {
 			throw new InvalidArgumentException( 'Only the owning network administrator can change published network relations.' );
 		}

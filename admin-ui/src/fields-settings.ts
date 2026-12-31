@@ -714,6 +714,8 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		return box;
 	}
 
+	if ( type === 'gallery' || type === 'file_advanced' ) return box;
+
 	// Cloning: the normalizer reads these top-level keys and folds them into `repeatability`.
 	const clone =( key: string, fallback: unknown ): unknown => ( key in field ? field[ key ] : fallback );
 	const cloning = clone( 'cloneable', repeat.enabled ) === true;

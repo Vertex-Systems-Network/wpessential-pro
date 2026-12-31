@@ -7,3 +7,4 @@
 - Add named component inputs and validated object storage for visual, date-range, link, currency and quantity fields plus page and icon references.
 - Require explicit reference storage and verify object access before accepting user, term, menu, sidebar or page references.
 - Render non-storing layout elements and add sanitized content, key/value and palette editors.
+- Allow an unused network draft to publish as a local relation, keep managed file lists stable and navigate paginated editor fixtures by key.
