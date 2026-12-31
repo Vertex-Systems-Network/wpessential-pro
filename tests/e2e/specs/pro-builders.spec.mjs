@@ -128,6 +128,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       const mode = root.locator('#wpessential-fields-storage-mode');
       if (evidenceDir && target) await mode.selectOption('native_'+target+'_meta');
       const extra = {
+        url: {allowed_schemes:'https'},
         textarea: {counter_mode:'words',counter_limit:'25',counter_label:'Summary words'},
         range: {min:'2',max:'20',step:'0.5'},
         date: {min_date:'2026-01-01',max_date:'2026-12-31',allowed_days:'1, 3, 5',excluded_dates:'2026-05-01'},
@@ -174,6 +175,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         }
         if (target) await expect(mode).toHaveValue('native_'+target+'_meta');
         const ids = {
+          url:['behavior.validation_url'],
           textarea:['market.counter_mode','market.counter_limit','market.counter_enforce','market.counter_label'],
           range:['option.range_min','option.range_max','option.range_step'],
           date:['option.date_min','option.date_max','option.advanced_date_excluded_dates','option.advanced_date_allowed_days'],
@@ -189,6 +191,18 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       }
       captureControls('fields-' + type, entered, await snapshot(root));
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
+      if (evidenceDir && type === 'date') {
+        await root.locator('details.wpessential-fields-row-settings').first().evaluate(node => { node.open = true; });
+        for (const name of ['min_date','max_date','allowed_days','excluded_dates']) await at(name).fill('');
+        await at('precision').selectOption('month');
+        await page.getByRole('button', { name: 'Save field group' }).click();
+        await expect(root.getByText(/Field Group (was )?(saved|created|updated)/i).first()).toBeVisible();
+        await openAdmin(page, 'wpessential-fields');
+        await clickFieldRowAction(page, key, 'Edit');
+        await expect(at('precision')).toHaveValue('month');
+        for (const name of ['min_date','max_date','allowed_days','excluded_dates']) await expect(at(name)).toHaveValue('');
+        writeFileSync(resolve(evidenceDir,'verified-precision.json'),JSON.stringify(['fields.option.advanced_date_mode']));
+      }
       if (process.env.WPE_SCHEMA_PAIR === '1' && type === types[0]) {
         const title = page.locator('#wpessential-fields-group-title');
         await verifyWorkspace(page, 'Local field title', true);
@@ -694,13 +708,10 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await setOption('opt-template_lock','insert');
   await setOption('opt-meta_box_provider','wordpress.disabled');
   await setOption('opt-automatic_labels','true');
-  // Keep evidence of the pinned Free regression separate from successful saves.
   const notes = form.locator('[data-wpessential-cpt-editor-notes]');
   await notes.evaluate(node=>{if(!node.checked) node.click();});
   await page.locator('#wpessential-cpt-validate').click();
-  await expect(page.locator('#wpessential-cpt-validation')).toContainText('Unsupported CPT editor support "editor_notes"');
-  console.log('PINNED_FREE_LIMITATION editor_notes rejected during validation');
-  await form.locator('[data-wpessential-cpt-editor-notes]').evaluate(node=>{if(node.checked) node.click();});
+  await expect(page.locator('[data-wpessential-cpt-effective-args]')).toContainText('"notes": true');
   const support = ['Custom fields','Page attributes','Post formats'];
   for (const label of support) {
     const box = form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'));
@@ -721,7 +732,7 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await expect(form.locator('#wpessential-cpt-opt-meta_box_provider')).toHaveValue('wordpress.disabled');
   await expect(preview).toContainText('/audit-books/example/');
   await expect(form.locator('#wpessential-cpt-opt-automatic_labels')).toHaveValue('true');
-  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).not.toBeChecked();
+  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).toBeChecked();
   const reopened=await snapshot(form);
   expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
   for (const label of support) await expect(form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'))).toBeChecked();
@@ -731,8 +742,8 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   const resolved=JSON.parse(await args.textContent());
   expect(resolved.rewrite.slug).toBe('audit-books');
   expect(resolved.template_lock).toBe('insert');
-  expect(Object.values(resolved.supports)).toContain('editor');
-  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
+  expect(resolved.supports.editor.notes).toBe(true);
+  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.supports.feature_args','cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
   captureControls('cpt',entered,reopened);
   await openAdmin(page,builder.list);
   await page.locator('[data-wpe-cptui-import]').first().click();

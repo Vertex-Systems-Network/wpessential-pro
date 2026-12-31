@@ -154,7 +154,7 @@ final class AdminColumnsCsvExportEncoder {
 		// Spreadsheet applications can execute a leading formula marker even in
 		// CSV. Prefixing a single apostrophe forces text treatment while keeping
 		// the original value recoverable by removing that one prefix.
-		if ( preg_match( '/^[ \t]*[=+\-@]/u', $text ) === 1 ) {
+		if ( preg_match( '/^[\p{Z}\p{Cc}\p{Cf}]*[=+\-@]/u', $text ) === 1 ) {
 			$text = "'" . $text;
 		}
 

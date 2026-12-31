@@ -55,6 +55,20 @@ final class AdminColumnsCsvExportEncoderTest extends TestCase
         );
     }
 
+    public function testFormulaProtectionIncludesLabelsAndInvisiblePrefixes(): void
+    {
+        $encoder = new AdminColumnsCsvExportEncoder();
+        foreach (["\r", "\n", "\r\n", "\u{feff}", "\u{00a0}", " \t\u{200b}"] as $prefix) {
+            $label = $prefix . '=1';
+            $value = $prefix . '+2';
+            $csv = $encoder->encode([['key' => 'value', 'label' => $label]], [
+                ['value' => $value],
+                ['value' => $prefix . 'Lahore'],
+            ]);
+            self::assertSame("\"'{$label}\"\r\n\"'{$value}\"\r\n\"{$prefix}Lahore\"\r\n", $csv);
+        }
+    }
+
     public function testAcceptsBoundedScalarAndNullValues(): void
     {
         $encoder = new AdminColumnsCsvExportEncoder();

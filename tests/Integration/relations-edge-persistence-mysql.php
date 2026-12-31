@@ -250,12 +250,20 @@ relationEdgeExpect($gateway->beginRelationMutation($relationId) === 2, 'rollback
 $gateway->insertEdge(new RelationEdge($rollbackId, $relationId, 32, 42, $now, $now));
 $gateway->rollbackRelationMutation();
 $edgeCount = (int) $pdo->query("SELECT COUNT(*) FROM `{$tables->edges}` WHERE network_id = 7 AND site_id = 701")->fetchColumn();
+relationEdgeExpect($gateway->countsForRelations([$relationId, $relationId, $rollbackId]) === [$relationId => 2, $rollbackId => 0], 'batched counts must deduplicate IDs, zero missing relations and exclude other scopes');
+relationEdgeExpect($gateway->countBySource($relationId, 32) === 0 && $gateway->countByTarget($relationId, 42) === 0, 'rolled-back endpoints must not contribute to either count');
+relationEdgeExpect($gateway->bySource($relationId, 32) === [] && $gateway->byTarget($relationId, 42) === [], 'rolled-back edges must be absent in both traversal directions');
 relationEdgeExpect($edgeCount === 2, 'explicit rollback must discard only the uncommitted edge');
 relationEdgeExpect($gateway->revision($relationId) === 2, 'explicit rollback must preserve mutation revision');
 
 relationEdgeExpect($gateway->beginRelationMutation($relationId) === 2, 'delete mutation must lock revision two');
 relationEdgeExpect($gateway->deleteEdge($relationId, $edgeId), 'edge-id delete must remove one selected duplicate tuple edge');
 relationEdgeExpect($gateway->completeRelationMutation($relationId, 2) === 3, 'delete commit must advance revision to three');
+foreach ([$gateway, $otherSite, $network] as $scopedGateway) {
+    relationEdgeExpect($scopedGateway->countsForRelations([$relationId]) === [$relationId => 1], 'each scope must have one remaining edge');
+}
+relationEdgeExpect(array_column($gateway->bySource($relationId, 31), 'edgeId') === [$duplicateId], 'source traversal must retain the surviving duplicate only');
+relationEdgeExpect(array_column($gateway->byTarget($relationId, 41), 'edgeId') === [$duplicateId], 'target traversal must retain the same surviving duplicate');
 relationEdgeExpect($gateway->findById($edgeId) === null, 'selected edge must no longer resolve');
 relationEdgeExpect($gateway->findById($duplicateId)?->toObjectId === 41, 'sibling duplicate tuple edge must remain intact');
 relationEdgeExpect($otherSite->findById($edgeId)?->toObjectId === 61, 'site 701 delete must not remove same edge id from site 702');
