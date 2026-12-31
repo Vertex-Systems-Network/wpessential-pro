@@ -1,0 +1,7 @@
+# Builder runtime adapters
+
+Preview a published Column Set first. Server controls target native and Query columns. Export uses current-page CSV requests of 100 rows, with maximum offset 10,000. It excludes local filters and stops on errors or a revision change. Use a stable unique sort and avoid concurrent data edits. No database snapshot is held.
+
+Use the missing ID in the source box for repair in either direction. Site-local endpoints with zero minimums support detach. Media uses post identity. Restrict uses the post and attachment veto hooks. To provide cascade behavior register wpessential_relation_cascade_TYPE with four arguments (relation UUID, side, deleted ID, peer ID). A provider is responsible for related object actions and authorization. The module itself removes only edges. Cleanup failures emit wpessential_relation_cleanup_failed.
+
+Additional editors store IDs or plain text via existing Fields writes. List editors use one entry per line. Markup and code are not executed. Provider import is schema only. Review excluded properties and IDs before saving.

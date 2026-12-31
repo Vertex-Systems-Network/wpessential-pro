@@ -142,6 +142,15 @@ final class AdminColumnsAdminController {
 			];
 
 			try {
+				$routes['exportCsv'] = [
+					'type' => AdminColumnsCsvExportAbilityHandler::AJAX_TYPE,
+					'nonce' => $this->ajax->createNonce( AdminColumnsCsvExportAbilityHandler::AJAX_TYPE ),
+				];
+			} catch ( InvalidArgumentException ) {
+				// Older installations can still use the page preview.
+			}
+
+			try {
 				$routes['writeFieldValue'] = [
 					'type'  => self::WRITE_FIELD_ROUTE,
 					'nonce' => $this->ajax->createNonce( self::WRITE_FIELD_ROUTE ),

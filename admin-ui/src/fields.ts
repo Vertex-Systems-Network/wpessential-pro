@@ -691,6 +691,7 @@ function providerSettings( item: JsonObject, type: string, provider: string ): J
 	};
 	// Redux uses an array in "required" to express dependencies, not required input.
 	if ( provider === 'redux' && Array.isArray( item.required ) ) throw new Error( 'Review Redux dependencies before importing this field.' );
+	if ( type === 'user' || type === 'taxonomy' ) flag( 'multiple', item.multiple ?? item.is_multiple );
 	flag( 'required', item.required ?? item.is_required );
 	if ( type === 'text' || type === 'textarea' ) {
 		bounds( 'min_length', 'max_length', item.min_length ?? item.minlength, item.max_length ?? item.maxlength, true );
@@ -708,7 +709,7 @@ function providerSettings( item: JsonObject, type: string, provider: string ): J
 			if ( ! ( Number( settings.step ) > 0 ) ) throw new Error( 'Step must be positive.' );
 		}
 	}
-	if ( [ 'select', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
+	if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
 		const choices = item.choices ?? item.options;
 		if ( ! isObject( choices ) && ! Array.isArray( choices ) ) throw new Error( 'Static choices are required.' );
 		const mapped: Record< string, string > = {};
@@ -722,7 +723,7 @@ function providerSettings( item: JsonObject, type: string, provider: string ): J
 		}
 		if ( ! Object.keys( mapped ).length || Object.keys( mapped ).length > 100 ) throw new Error( 'Use 1–100 static choices.' );
 		settings.choices = mapped;
-		if ( type === 'select' ) flag( 'multiple', item.multiple ?? item.is_multiple );
+		if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete' ].includes( type ) ) flag( 'multiple', item.multiple ?? item.is_multiple );
 	}
 	return settings;
 }
@@ -744,10 +745,17 @@ const importProfiles: Record< string, [ string, string, string ] > = {
 	toolset_types: [ 'Toolset Types', 'slug', 'name' ],
 };
 const importTypes: Record< string, Record< string, string > > = {
-	acf: { checkbox: 'checkbox_list' },
-	scf: { checkbox: 'checkbox_list' },
-	acf_extended: { checkbox: 'checkbox_list' },
-	cmb2: { text_email: 'email', text_url: 'url', textarea_small: 'textarea', colorpicker: 'color' },
+	acf: { checkbox: 'checkbox_list', date_picker: 'date', time_picker: 'time', date_time_picker: 'datetime', relationship: 'posts' },
+	scf: { checkbox: 'checkbox_list', date_picker: 'date', time_picker: 'time', date_time_picker: 'datetime', relationship: 'posts' },
+	acf_extended: { checkbox: 'checkbox_list', date_picker: 'date', time_picker: 'time', date_time_picker: 'datetime', relationship: 'posts' },
+	metabox: { image_advanced: 'gallery', post: 'post_object', taxonomy_advanced: 'taxonomy' },
+	jetengine: { switcher: 'switcher', datetime_local: 'datetime' },
+	redux: { switch: 'switcher', slider: 'range' },
+	carbon_fields: { set: 'checkbox_list', rich_text: 'textarea' },
+	smart_custom_fields: { check: 'checkbox_list' },
+	cfs_atshift: { hyperlink: 'url' },
+	piklist: { checkbox: 'checkbox_list' },
+	cmb2: { multicheck: 'checkbox_list', text_email: 'email', text_url: 'url', textarea_small: 'textarea', colorpicker: 'color' },
 	pods: { paragraph: 'textarea', website: 'url' },
 	toolset_types: { numeric: 'number', email: 'email' },
 };
@@ -779,7 +787,7 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 		const aliases = importTypes[ provider ];
 		const type = aliases && Object.prototype.hasOwnProperty.call( aliases, source ) ? ( aliases[ source ] ?? source ) : source === 'color_picker' ? 'color' : source;
 		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
-		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'radio', 'button_group', 'checkbox_list', 'true_false', 'phone', 'switcher' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
+		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list', 'true_false', 'phone', 'switcher', 'image', 'file', 'video', 'media', 'gallery', 'post_object', 'posts', 'user', 'taxonomy', 'oembed', 'date', 'time', 'datetime', 'text_list', 'markdown', 'code_editor' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
 		names.add( key );
 		const settings = providerSettings( item, type, provider );
 		if ( acf && item.conditional_logic && item.conditional_logic !== '0' ) {

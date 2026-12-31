@@ -25,7 +25,7 @@ type BrowseBootstrap = {
 type ReadBootstrap = {
 	ajaxUrl: string;
 	ajaxAction: string;
-	routes: { read: AjaxRoute };
+	routes: { read: AjaxRoute; exportCsv?: AjaxRoute };
 };
 type StatusBootstrap = {
 	ajaxUrl: string;
@@ -283,7 +283,7 @@ function parseReadBootstrap( value: unknown ): ReadBootstrap | null {
 	return {
 		ajaxUrl: value.ajaxUrl,
 		ajaxAction: value.ajaxAction,
-		routes: { read: value.routes.read },
+		routes: { read: value.routes.read, ...( isRoute( value.routes.exportCsv, 'admin-columns.export.csv' ) ? { exportCsv: value.routes.exportCsv } : {} ) },
 	};
 }
 
@@ -1877,6 +1877,37 @@ function wirePreview(
 		next
 	);
 
+	const server = document.createElement( 'fieldset' );
+	const heading = document.createElement( 'legend' );
+	heading.textContent = 'Server query across all pages';
+	const choose = ( label: string, entries: string[][] ): HTMLSelectElement => {
+		const select = document.createElement( 'select' );
+		select.setAttribute( 'aria-label', label );
+		for ( const [ title, key ] of entries ) select.add( new Option( title, key ) );
+		return select;
+	};
+	const filterKey = choose( 'Server filter column', [ [ 'No filter', '' ] ] );
+	const operator = choose( 'Server comparison', [ [ 'Equals', 'eq' ], [ 'Not equal', 'neq' ] ] );
+	const matchValue = document.createElement( 'input' );
+	matchValue.maxLength = 200;
+	matchValue.placeholder = 'Filter value';
+	matchValue.setAttribute( 'aria-label', 'Server filter value' );
+	const sortKey = choose( 'Server order column', [ [ 'Default order', '' ] ] );
+	const sortDir = choose( 'Server direction', [ [ 'Ascending', 'asc' ], [ 'Descending', 'desc' ] ] );
+	const allCsv = document.createElement( 'button' );
+	allCsv.type = 'button';
+	allCsv.className = 'button';
+	allCsv.textContent = 'Export all server matches as CSV';
+	allCsv.hidden = ! readBootstrap.routes.exportCsv;
+	const serverControls = (): JsonObject => {
+		const query: JsonObject = {};
+		if ( search.value.trim() ) query.search = search.value.trim();
+		if ( filterKey.value ) query.filters = [ { column_key: filterKey.value, operator: operator.value, value: filterKey.selectedOptions[ 0 ]?.dataset.numeric === 'yes' && matchValue.value.trim() ? Number( matchValue.value ) : matchValue.value } ];
+		if ( sortKey.value ) query.order_by = [ { column_key: sortKey.value, direction: sortDir.value } ];
+		return query;
+	};
+	server.append( heading, filterKey, operator, matchValue, sortKey, sortDir, allCsv );
+	server.hidden = true;
 	const bulkControls = document.createElement( 'fieldset' );
 	bulkControls.className = 'wpessential-columns__preview-controls';
 	bulkControls.hidden = true;
@@ -1961,6 +1992,7 @@ function wirePreview(
 		title,
 		description,
 		controls,
+		server,
 		tools,
 		bulkControls,
 		previewStatus,
@@ -2078,6 +2110,9 @@ function wirePreview(
 	bulkColumn.addEventListener( 'change', renderBulkValueControl );
 
 	const resetPreview = (): void => {
+		server.hidden = true;
+		filterKey.length = sortKey.length = 1;
+		matchValue.value = '';
 		offset = 0;
 		lastReturned = 0;
 		previous.disabled = true;
@@ -2105,6 +2140,68 @@ function wirePreview(
 	);
 
 	const render = ( result: PreviewResult ): void => {
+		server.hidden = false;
+		for ( const menu of [ filterKey, sortKey ] ) {
+			const saved = menu.value;
+			menu.length = 1;
+			for ( const col of result.columns ) {
+				if ( ! [ 'native', 'query' ].includes( col.sourceOwner ) ) continue;
+				const opt = new Option( col.label, col.key );
+				opt.dataset.numeric = col.format === 'number' ? 'yes' : 'no';
+				menu.add( opt );
+			}
+			menu.value = saved;
+		}
+		allCsv.onclick = async () => {
+			const route = readBootstrap.routes.exportCsv;
+			const id = session.definitionId;
+			const revision = session.revision;
+			if ( ! route || ! id || revision === null || session.authoredDirty || inFlight || writeInFlight ) return;
+			const query = serverControls();
+			inFlight = true;
+			server.disabled = tools.disabled = true;
+			try {
+				const parts: string[] = [];
+				let header = '';
+				for ( let start = 0; ; start += 100 ) {
+					if ( start > 10000 ) throw new Error( 'Query offset limit' );
+					previewStatus.textContent = 'Exporting from row ' + ( start + 1 );
+					const response = await postRoute( readBootstrap.ajaxUrl, readBootstrap.ajaxAction, route, {
+						view_id: id, expected_view_revision: revision, controls: query,
+						scope_request: { scope: 'current_page', selected_row_ids: [], selected_columns: result.columns.map( col => col.key ), respect_filters: true, respect_sort: true },
+						runtime: { page_size: 100, offset: start }
+					} );
+					if ( session.definitionId !== id || session.revision !== revision || session.authoredDirty || ! isObject( response ) ||
+						response.contract_version !== 1 || typeof response.csv !== 'string' || response.bytes !== new Blob( [ response.csv ] ).size ) throw new Error( 'Stale or malformed CSV' );
+					const csv = response.csv;
+					let quoted = false;
+					let end = 0;
+					let records = 0;
+					for ( let pos = 0; pos < csv.length; pos++ ) {
+						if ( csv[ pos ] === '"' ) quoted = ! quoted;
+						if ( ! quoted && csv[ pos ] === '\n' ) {
+							if ( ! records ) end = pos + 1;
+							records++;
+						}
+					}
+					if ( ! start ) header = csv.slice( 0, end );
+					if ( quoted || ! end || ! csv.endsWith( '\n' ) || header !== csv.slice( 0, end ) || records > 101 ) throw new Error( 'Invalid CSV page' );
+					parts.push( start ? csv.slice( end ) : csv );
+					if ( records < 101 ) break;
+				}
+				const link = document.createElement( 'a' );
+				link.href = URL.createObjectURL( new Blob( parts, { type: 'text/csv;charset=utf-8' } ) );
+				link.download = 'admin-columns-export.csv';
+				link.click();
+				window.setTimeout( () => URL.revokeObjectURL( link.href ), 1000 );
+				previewStatus.textContent = 'Server export ready. Page-only filters are excluded.';
+			} catch {
+				previewStatus.textContent = 'No file downloaded. Check access and saved revision, or narrow the server query below the offset limit.';
+			} finally {
+				inFlight = false;
+				server.disabled = tools.disabled = false;
+			}
+		};
 		tools.hidden = true;
 		tools.replaceChildren();
 		head.replaceChildren();
@@ -2766,6 +2863,7 @@ function wirePreview(
 			view_id: session.definitionId,
 			page_size: size,
 			offset: boundedOffset,
+			...serverControls(),
 		};
 		const term = search.value.trim();
 		if ( term !== '' ) {

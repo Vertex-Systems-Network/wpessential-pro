@@ -522,6 +522,9 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		}
 	};
 
+	if ( [ 'user', 'taxonomy' ].includes( type ) ) {
+		bindTick( 'multiple', 'Allow several object IDs', settings.multiple === true, setting( 'multiple' ) );
+	}
 	if ( type === 'phone' ) {
 		bindTick( 'phone_validate', 'Validate telephone numbers', settings.phone_validate === true, setting( 'phone_validate' ) );
 		bindTick( 'phone_extension', 'Allow x or ext extensions during validation', settings.phone_extension === true, setting( 'phone_extension' ) );
@@ -643,7 +646,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			bindNumber( 'max_rows', 'Maximum rows', settings.max_rows, true, setting( 'max_rows' ) );
 		}
 	}
-	if ( [ 'select', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
+	if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
 		const provider = selectBox( id( 'choice_provider' ), [
 			[ 'manual', 'Manual list' ], [ 'post_types', 'Public post types' ], [ 'taxonomies', 'Public taxonomies' ]
 		], text( settings, 'choice_provider', 'manual' ) );
@@ -663,7 +666,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			setting( 'choices' )( textToChoices( choices.value ) );
 		} );
 		grid.append( labelled( 'Choices', choices, 'One per line. Use "value : Label" to store a value that differs from its label.' ) );
-		if ( type === 'select' ) {
+		if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete' ].includes( type ) ) {
 			bindTick( 'multiple', 'Allow several choices', settings.multiple === true, setting( 'multiple' ) );
 		}
 	}

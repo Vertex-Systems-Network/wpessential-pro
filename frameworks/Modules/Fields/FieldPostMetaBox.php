@@ -33,6 +33,23 @@ final class FieldPostMetaBox {
 	/** Field types the V1 editor can show; other types stay read-only in their own owner UI. */
 	private const INPUTS = [
 		'text'     => 'text',
+		'markdown' => 'textarea',
+		'code_editor' => 'textarea',
+		'text_list' => 'textarea',
+		'oembed' => 'url',
+		'media' => 'number',
+		'video' => 'number',
+		'post_object' => 'number',
+		'posts' => 'textarea',
+		'gallery' => 'textarea',
+		'file_advanced' => 'textarea',
+		'taxonomy' => 'number',
+		'user' => 'number',
+		'nav_menu' => 'text',
+		'sidebar' => 'text',
+		'select_advanced' => 'select',
+		'combobox' => 'select',
+		'autocomplete' => 'select',
 		'textarea' => 'textarea',
 		'number'   => 'number',
 		'checkbox' => 'checkbox',
@@ -122,11 +139,14 @@ final class FieldPostMetaBox {
 			$conditions = FieldConditionalLogic::groups( (array) ( $field['settings'] ?? [] ) );
 			$hideOnMatch = ( $field['settings']['conditional_action'] ?? 'show' ) === 'hide';
 			echo '<tr data-wpe-key="' . esc_attr( (string) ( $field['key'] ?? '' ) ) . '"' . ( $conditions !== [] ? ( $hideOnMatch ? ' data-wpe-invert="1"' : '' ) . ' data-wpe-conditions="' . esc_attr( (string) wp_json_encode( $conditions ) ) . '"' : '' ) . '><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) ( $field['label'] ?? $field['key'] ?? '' ) ) . '</label>' . self::keyBadge( (string) ( $field['key'] ?? '' ) ) . '</th><td>';
-			if ( $type === 'textarea' ) {
+			if ( in_array( $type, [ 'text_list', 'posts', 'gallery', 'file_advanced', 'taxonomy', 'user' ], true ) && ( ! in_array( $type, [ 'taxonomy', 'user' ], true ) || ( $field['settings']['multiple'] ?? false ) === true ) ) {
+				$hint = $type === 'text_list' ? __( 'One value per line', 'wpessential' ) : __( 'One WordPress object ID per line', 'wpessential' );
+				echo '<textarea rows="4" class="large-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" placeholder="' . esc_attr( $hint ) . '">' . esc_textarea( implode( "\n", array_map( 'strval', (array) $value ) ) ) . '</textarea>';
+			} elseif ( in_array( $type, [ 'textarea', 'markdown', 'code_editor' ], true ) ) {
 				echo '<textarea class="large-text" rows="' . esc_attr( (string) max( 1, min( 100, (int) ( $field['settings']['rows'] ?? 4 ) ) ) ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( is_scalar( $value ) ? (string) $value : '' ) . '</textarea>';
 			} elseif ( $type === 'group' || $type === 'repeater' ) {
 				self::renderContainer( $type, $field, $id, $name, $value );
-			} elseif ( in_array( $type, [ 'select', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
+			} elseif ( in_array( $type, [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
 				self::renderChoices( $type, $field, $id, $name, $value );
 			} elseif ( self::INPUTS[ $type ] === 'checkbox' ) {
 				echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="0"><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( (bool) $value, true, false ) . '>';
@@ -296,11 +316,11 @@ JS
 				$subName = $rowName . '[' . $subKey . ']';
 				$current = $row[ $subKey ] ?? null;
 				echo '<p><label for="' . esc_attr( $subId ) . '">' . esc_html( (string) ( $sub['label'] ?? $subKey ) ) . '</label><br>';
-				if ( $subType === 'textarea' ) {
+				if ( self::INPUTS[ $subType ] === 'textarea' ) {
 					echo '<textarea class="large-text" rows="3" id="' . esc_attr( $subId ) . '" name="' . esc_attr( $subName ) . '">' . esc_textarea( is_scalar( $current ) ? (string) $current : '' ) . '</textarea>';
 				} elseif ( self::INPUTS[ $subType ] === 'checkbox' ) {
 					echo '<input type="hidden" name="' . esc_attr( $subName ) . '" value="0"><input type="checkbox" id="' . esc_attr( $subId ) . '" name="' . esc_attr( $subName ) . '" value="1"' . checked( (bool) $current, true, false ) . '>';
-				} elseif ( in_array( $subType, [ 'select', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
+				} elseif ( in_array( $subType, [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
 					self::renderChoices( $subType, $sub, $subId, $subName, $current );
 				} else {
 					$shown = $subType === 'datetime' ? self::localDateTime( $current ) : ( is_scalar( $current ) ? (string) $current : '' );
@@ -339,7 +359,7 @@ JS
 	/** @param array<string,mixed> $field */
 	private static function renderChoices( string $type, array $field, string $id, string $name, mixed $value ): void {
 		$choices  = self::choices( $field );
-		$multiple = $type === 'select' && ( $field['settings']['multiple'] ?? false ) === true;
+		$multiple = in_array( $type, [ 'select', 'select_advanced', 'combobox', 'autocomplete' ], true ) && ( $field['settings']['multiple'] ?? false ) === true;
 		$selected = array_map( 'strval', is_array( $value ) ? $value : ( $value === null ? [] : [ $value ] ) );
 		if ( in_array( $type, [ 'checkbox_list', 'button_group' ], true ) ) {
 			$list = $type === 'checkbox_list';
@@ -359,6 +379,9 @@ JS
 			}
 			echo '</fieldset>';
 			return;
+		}
+		if ( in_array( $type, [ 'select_advanced', 'combobox', 'autocomplete' ], true ) ) {
+			echo '<input type="search" aria-label="' . esc_attr__( 'Search choices', 'wpessential' ) . '" oninput="for(const o of this.nextElementSibling.options){o.hidden=!o.selected&&!o.text.toLowerCase().includes(this.value.toLowerCase())}">';
 		}
 		echo '<select id="' . esc_attr( $id ) . '" name="' . esc_attr( $name . ( $multiple ? '[]' : '' ) ) . '"' . ( $multiple ? ' multiple' : '' ) . '>';
 		if ( ! $multiple ) {
@@ -501,10 +524,14 @@ JS
 	/** Form strings in the shape the write-value Ability expects; empty means "no value". */
 	/** @param array<string,mixed> $field */
 	public static function value( string $type, mixed $raw, array $field = [] ): mixed {
+		if ( in_array( $type, [ 'text_list', 'posts', 'gallery', 'file_advanced' ], true ) || ( in_array( $type, [ 'taxonomy', 'user' ], true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
+			$lines = is_array( $raw ) ? $raw : preg_split( '/\R/', (string) $raw );
+			return array_values( array_filter( array_map( 'trim', array_filter( (array) $lines, 'is_scalar' ) ), static fn ( string $line ): bool => $line !== '' ) );
+		}
 		if ( $type === 'group' || $type === 'repeater' ) {
 			return self::containerValue( $type, $raw, $field );
 		}
-		if ( in_array( $type, [ 'select', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
+		if ( in_array( $type, [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
 			if ( $type === 'checkbox_list' ) {
 				$field['settings']['multiple'] = true;
 			}
@@ -517,7 +544,7 @@ JS
 		if ( $raw === '' ) {
 			return null;
 		}
-		if ( in_array( $type, [ 'number', 'range', 'angle', 'image', 'file' ], true ) ) {
+		if ( in_array( $type, [ 'number', 'range', 'angle', 'image', 'file', 'post_object', 'user', 'taxonomy', 'video', 'media' ], true ) ) {
 			return is_numeric( $raw ) ? 0 + $raw : $raw;
 		}
 		if ( $type === 'datetime' ) {

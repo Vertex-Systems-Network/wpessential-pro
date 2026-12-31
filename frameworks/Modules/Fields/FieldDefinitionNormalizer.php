@@ -211,7 +211,7 @@ final class FieldDefinitionNormalizer {
 			}
 		}
 
-		if ( isset( $settings['choice_provider'] ) && ( ! in_array( $type, [ 'select', 'radio', 'button_group', 'checkbox_list' ], true )
+		if ( isset( $settings['choice_provider'] ) && ( ! in_array( $type, [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list' ], true )
 			|| ! in_array( $settings['choice_provider'], [ 'post_types', 'taxonomies' ], true ) ) ) {
 			throw new InvalidArgumentException( 'Unsupported dynamic choice provider.' );
 		}

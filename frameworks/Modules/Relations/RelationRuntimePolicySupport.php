@@ -83,11 +83,11 @@ final readonly class RelationRuntimePolicySupport {
 			);
 		}
 
-		if ( array_key_exists( 'deletion_policy', $payload ) && ! self::supportsPostDeletion( $payload ) ) {
+		if ( array_key_exists( 'deletion_policy', $payload ) && ! self::supportsDeletion( $payload ) ) {
 			$issues[] = $this->issue(
 				'relation.runtime.deletion_policy.unsupported',
 				'deletion_policy',
-				'Use site-local post pairs with zero minimums, edge deletion enabled and detach or restrict.',
+				'Use site endpoints with zero minimums. Restrict requires posts or media. Cascade requires a registered provider.',
 			);
 		}
 
@@ -140,15 +140,26 @@ final readonly class RelationRuntimePolicySupport {
 	}
 
 	/** @param array<string,mixed> $payload */
-	public static function supportsPostDeletion( array $payload ): bool {
+	public static function supportsDeletion( array $payload ): bool {
 		$policy = $payload['deletion_policy'] ?? null;
 		return is_array( $policy ) && ( $policy['delete_edges'] ?? true ) === true
 			&& ( $payload['multisite_scope'] ?? 'site' ) === 'site'
-			&& ( $payload['from']['object_type'] ?? null ) === 'post'
-			&& ( $payload['to']['object_type'] ?? null ) === 'post'
 			&& ( $payload['bounds']['from_min'] ?? 0 ) === 0 && ( $payload['bounds']['to_min'] ?? 0 ) === 0
-			&& in_array( $policy['from_object'] ?? 'detach', [ 'detach', 'restrict' ], true )
-			&& in_array( $policy['to_object'] ?? 'detach', [ 'detach', 'restrict' ], true );
+			&& self::supportsSide( $payload, 'from' ) && self::supportsSide( $payload, 'to' );
+	}
+
+	/** @param array<string,mixed> $payload */
+	private static function supportsSide( array $payload, string $side ): bool {
+		$type = $payload[ $side ]['object_type'] ?? '';
+		if ( ! in_array( $type, [ 'post', 'media', 'term', 'comment', 'user' ], true ) ) {
+			return false;
+		}
+		return match ( $payload['deletion_policy'][ $side . '_object' ] ?? 'detach' ) {
+			'detach' => true,
+			'restrict' => in_array( $type, [ 'post', 'media' ], true ),
+			'cascade_provider' => function_exists( 'has_action' ) && has_action( 'wpessential_relation_cascade_' . $type ) !== false,
+			default => false,
+		};
 	}
 
 	/** @return array{id:string,field:string,message:string} */
