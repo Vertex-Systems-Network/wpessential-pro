@@ -190,6 +190,34 @@ final class AdminColumnsCsvExportServiceTest extends TestCase
         self::assertSame('post.type', $query->requests[0]['filters'][0]['field_ref']);
     }
 
+    public function testAllMatchingAppliesFilterAndSortIndependently(): void
+    {
+        foreach ([false, true] as $respectFilters) {
+            foreach ([false, true] as $respectSort) {
+                $query = new AdminColumnsCsvExportScopeQueryStub(5);
+                [$service, $viewId] = $this->service($query);
+                $csv = $service->exportScoped(
+                    $viewId,
+                    1,
+                    $this->scopeRequest('all_matching', [], ['id'], $respectFilters, $respectSort),
+                    [
+                        'filters' => [['column_key' => 'id', 'operator' => 'in', 'value' => [2, 4]]],
+                        'order_by' => [['column_key' => 'id', 'direction' => 'desc']],
+                    ],
+                    [],
+                    $this->context(),
+                );
+                $expected = $respectFilters ? [2, 4] : [1, 2, 3, 4, 5];
+                if ($respectSort) {
+                    $expected = array_reverse($expected);
+                }
+                self::assertSame("\"ID\"\r\n" . implode('', array_map(static fn (int $id): string => "\"{$id}\"\r\n", $expected)), $csv);
+                self::assertSame($respectFilters ? 2 : 1, count($query->requests[0]['filters']));
+                self::assertSame($respectSort ? [['field_ref' => 'post.id', 'direction' => 'desc']] : [], $query->requests[0]['order_by']);
+            }
+        }
+    }
+
     public function testSelectedRowsUsesQueryInPredicateAndRestoresCallerOrderWhenSortIsIgnored(): void
     {
         $query = new AdminColumnsCsvExportScopeQueryStub(10);

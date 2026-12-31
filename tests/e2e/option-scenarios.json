@@ -1,0 +1,335 @@
+{
+  "columns.export.current_filters": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportServiceTest",
+      "tests": [
+        "testAllMatchingAppliesFilterAndSortIndependently"
+      ],
+      "detail": "Four flag combinations produce exact CSV rows and backend predicates",
+      "scope": "execution"
+    }
+  ],
+  "columns.export.current_sort": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportServiceTest",
+      "tests": [
+        "testAllMatchingAppliesFilterAndSortIndependently"
+      ],
+      "detail": "Four flag combinations produce exact CSV rows and backend predicates",
+      "scope": "execution"
+    }
+  ],
+  "columns.export.formula_injection": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportEncoderTest",
+      "tests": [
+        "testNeutralizesSpreadsheetFormulaMarkersAfterLeadingHorizontalWhitespace",
+        "testFormulaProtectionIncludesLabelsAndInvisiblePrefixes"
+      ],
+      "detail": "Formula neutralization in headers and cells",
+      "scope": "execution"
+    }
+  ],
+  "columns.export.delimiter": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportEncoderTest",
+      "tests": [
+        "testEncodesDeterministicRfc4180CsvInDeclaredColumnOrder"
+      ],
+      "detail": "Comma-delimited RFC 4180 output; encoding/delimiter selection not implemented",
+      "scope": "bounded"
+    }
+  ],
+  "columns.export.encoding": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportEncoderTest",
+      "tests": [
+        "testEncodesDeterministicRfc4180CsvInDeclaredColumnOrder"
+      ],
+      "detail": "Comma-delimited RFC 4180 output; encoding/delimiter selection not implemented",
+      "scope": "bounded"
+    }
+  ],
+  "columns.export.privacy": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportScopePolicyTest",
+      "tests": [
+        "testSelectedColumnsMustBeEnabledCanonicalSubset",
+        "testRequestedScopeMustBeAdvertisedByTarget"
+      ],
+      "detail": "Scope and selected columns fail closed; provider authorization still separate",
+      "scope": "bounded"
+    }
+  ],
+  "columns.export.permission": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportScopePolicyTest",
+      "tests": [
+        "testSelectedColumnsMustBeEnabledCanonicalSubset",
+        "testRequestedScopeMustBeAdvertisedByTarget"
+      ],
+      "detail": "Scope and selected columns fail closed; provider authorization still separate",
+      "scope": "bounded"
+    }
+  ],
+  "columns.diagnostic.export_sensitive": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportScopePolicyTest",
+      "tests": [
+        "testSelectedColumnsMustBeEnabledCanonicalSubset",
+        "testRequestedScopeMustBeAdvertisedByTarget"
+      ],
+      "detail": "Scope and selected columns fail closed; provider authorization still separate",
+      "scope": "bounded"
+    }
+  ],
+  "columns.edit.revision_conflict": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsFieldValueWriteAdapterTest",
+      "tests": [
+        "testStaleViewRevisionFailsBeforeQueryAndOwnerWrite"
+      ],
+      "detail": "Stale view write rejected before owner mutation",
+      "scope": "execution"
+    }
+  ],
+  "columns.diagnostic.duplicate_key": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsViewDefinitionNormalizerTest",
+      "tests": [
+        "testRejectsDuplicateColumnKeys",
+        "testRejectsMultiplePrimaryColumns"
+      ],
+      "detail": "Invalid definition rejected; diagnostic display not asserted",
+      "scope": "bounded"
+    }
+  ],
+  "columns.diagnostic.invalid_primary": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsViewDefinitionNormalizerTest",
+      "tests": [
+        "testRejectsDuplicateColumnKeys",
+        "testRejectsMultiplePrimaryColumns"
+      ],
+      "detail": "Invalid definition rejected; diagnostic display not asserted",
+      "scope": "bounded"
+    }
+  ],
+  "columns.diagnostic.missing_source": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadAdapterTest",
+      "tests": [
+        "testFieldsOwnedColumnFailsClosedWhenOwnerReadServiceIsUnavailable"
+      ],
+      "detail": "Missing owner service fails closed",
+      "scope": "bounded"
+    }
+  ],
+  "columns.performance.no_n1": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadPerformanceTest",
+      "tests": [
+        "testHundredRowReadUsesOneDescribeAndOnePublicQueryRead"
+      ],
+      "detail": "100-row native read uses one describe and one query; other adapters untested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.performance.batch": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadPerformanceTest",
+      "tests": [
+        "testHundredRowReadUsesOneDescribeAndOnePublicQueryRead"
+      ],
+      "detail": "100-row native read uses one describe and one query; other adapters untested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.search.backend_required": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadAdapterTest",
+      "tests": [
+        "testPublishedPostViewMapsColumnKeysThroughPublicQueryContract"
+      ],
+      "detail": "Native query adapter maps search, text filter and sort; authored initial settings not tested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.sort.backend_required": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadAdapterTest",
+      "tests": [
+        "testPublishedPostViewMapsColumnKeysThroughPublicQueryContract"
+      ],
+      "detail": "Native query adapter maps search, text filter and sort; authored initial settings not tested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.filter.operators": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadAdapterTest",
+      "tests": [
+        "testPublishedPostViewMapsColumnKeysThroughPublicQueryContract"
+      ],
+      "detail": "Native query adapter maps search, text filter and sort; authored initial settings not tested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.filter.text_ops": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadAdapterTest",
+      "tests": [
+        "testPublishedPostViewMapsColumnKeysThroughPublicQueryContract"
+      ],
+      "detail": "Native query adapter maps search, text filter and sort; authored initial settings not tested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.search.inclusion": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadAdapterTest",
+      "tests": [
+        "testPublishedPostViewMapsColumnKeysThroughPublicQueryContract"
+      ],
+      "detail": "Native query adapter maps search, text filter and sort; authored initial settings not tested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.sort.initial": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsReadAdapterTest",
+      "tests": [
+        "testPublishedPostViewMapsColumnKeysThroughPublicQueryContract"
+      ],
+      "detail": "Native query adapter maps search, text filter and sort; authored initial settings not tested",
+      "scope": "bounded"
+    }
+  ],
+  "columns.portability.degraded_missing": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsViewPortabilityCodecTest",
+      "tests": [
+        "testMissingSensitiveSourceRemapFailsClosed"
+      ],
+      "detail": "Missing reference prevents import; no degraded live state",
+      "scope": "bounded"
+    }
+  ],
+  "columns.visibility.not_authorization": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsRowActionPolicyTest",
+      "tests": [
+        "testPolicyDoesNotTreatAvailabilityAsAuthorization"
+      ],
+      "detail": "Availability is distinct from authorization",
+      "scope": "execution"
+    }
+  ],
+  "fields.behavior.validation_email": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Fields\\FieldValueNormalizerTest",
+      "tests": [
+        "testRejectsInvalidEmailAndUnsafeUrlScheme"
+      ],
+      "detail": "Reject malformed email",
+      "scope": "execution"
+    }
+  ],
+  "fields.behavior.storage_single": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Fields\\PostMetaValueStoreTest",
+      "tests": [
+        "testWritesReadsAndRecognizesUnchangedScalarValue",
+        "testOptionalNullDeletesExistingMetaAndMissingNullIsIdempotent"
+      ],
+      "detail": "Scalar read/write and reset",
+      "scope": "execution"
+    }
+  ],
+  "fields.behavior.value_raw": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Fields\\PostMetaValueStoreTest",
+      "tests": [
+        "testWritesReadsAndRecognizesUnchangedScalarValue",
+        "testOptionalNullDeletesExistingMetaAndMissingNullIsIdempotent"
+      ],
+      "detail": "Scalar read/write and reset",
+      "scope": "execution"
+    }
+  ],
+  "fields.behavior.storage_serialized": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Fields\\PostMetaValueStoreTest",
+      "tests": [
+        "testWritesAndReadsSingleArrayStorage"
+      ],
+      "detail": "Aggregate array read/write",
+      "scope": "execution"
+    }
+  ],
+  "fields.behavior.rest_auth": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Fields\\PostMetaRegistrationCompilerTest",
+      "tests": [
+        "testCompilesScalarMetaWithExplicitCallbacksAndRestPolicy"
+      ],
+      "detail": "REST authorization callback compiled; actual capability scenario separate",
+      "scope": "bounded"
+    }
+  ],
+  "fields.group.location.group_operator": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Fields\\FieldLocationMatcherTest",
+      "tests": [
+        "testSpecificObjectsNarrowTheAnchor",
+        "testOrGroupsNegationAndUnknownSources"
+      ],
+      "detail": "Location groups evaluate AND/OR, negation and source matches; editor round trip separate",
+      "scope": "bounded"
+    }
+  ],
+  "fields.group.location.rule.parameter": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Fields\\FieldLocationMatcherTest",
+      "tests": [
+        "testSpecificObjectsNarrowTheAnchor",
+        "testOrGroupsNegationAndUnknownSources"
+      ],
+      "detail": "Location groups evaluate AND/OR, negation and source matches; editor round trip separate",
+      "scope": "bounded"
+    }
+  ],
+  "relations.integrity.edge_health": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Relations\\RelationDiagnosticsAbilityHandlerTest",
+      "tests": [
+        "testDiagnosticsReportsHealthyCanonicalDefinitionWithoutPersistence",
+        "testDiagnosticsSurfacesChecksumMismatchAsUnhealthy"
+      ],
+      "detail": "Healthy vs corrupt checksum diagnostics",
+      "scope": "execution"
+    }
+  ],
+  "relations.integrity.transactional_mutation": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Relations\\RelationEdgeMutationServiceTest",
+      "tests": [
+        "testManyToManyConnectIsTransactionalAndAdvancesRevision",
+        "testGatewayInsertFailureRollsBackExactlyOnce",
+        "testDisconnectRemovesTupleAndAdvancesRevision"
+      ],
+      "detail": "Atomic connect/disconnect and rollback",
+      "scope": "execution"
+    }
+  ],
+  "relations.performance.edge_limit": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Relations\\RelationEdgeMutationServiceTest",
+      "tests": [
+        "testCustomMaximumUsesCountQueryWithoutMaterializingEdges"
+      ],
+      "detail": "Cardinality limit enforced; global edge budget separate",
+      "scope": "bounded"
+    }
+  ]
+}

@@ -186,6 +186,56 @@ foreach ([true,false] as $filter) foreach ([true,false] as $sort) {
     foreach ($request as $key=>$value) $verify($out[$key]===$value,'Export scope '.$key);
 }
 echo "COLUMN_SCENARIOS_PASS\n";
+$postId=wp_insert_post(['post_title'=>'Option runtime storage fixture','post_status'=>'draft','post_type'=>'post'],true);
+$verify(!is_wp_error($postId) && $postId>0,'Missing storage fixture');
+$meta=new \WPEssential\Modules\Fields\PostMetaValueStore();
+try {
+    $cases=[
+        ['key'=>'audit_single','type'=>'text','input'=>'  لاہور  ','expected'=>'لاہور','rows'=>['لاہور']],
+        ['key'=>'audit_serialized','type'=>'text','cloneable'=>true,'input'=>[' One ','Two'],'expected'=>['One','Two'],'rows'=>[['One','Two']]],
+        ['key'=>'audit_multi','type'=>'text','cloneable'=>true,'clone_as_multiple'=>true,'input'=>['A','A','B'],'expected'=>['A','A','B'],'rows'=>['A','A','B']],
+        ['key'=>'audit_email','type'=>'email','input'=>'hello@example.org','expected'=>'hello@example.org','rows'=>['hello@example.org']],
+    ];
+    foreach ($cases as $case) {
+        $field=$definitions->normalize(array_diff_key($case,['input'=>true,'expected'=>true,'rows'=>true])+['uuid'=>wp_generate_uuid4(),'label'=>'Audit field']);
+        $meta->write($field,'post',$postId,$case['input']);
+        wp_cache_delete($postId,'post_meta');
+        $verify($meta->read($field,'post',$postId)===$case['expected'],'Field value readback '.$case['key']);
+        $verify(get_post_meta($postId,$case['key'],false)===$case['rows'],'Native meta shape '.$case['key']);
+        if ($case['key']==='audit_email') {
+            $reject(fn()=>$meta->write($field,'post',$postId,'not-an-email'));
+            $verify($meta->read($field,'post',$postId)===$case['expected'],'Invalid email damaged data');
+        }
+        $meta->write($field,'post',$postId,null);
+        wp_cache_delete($postId,'post_meta');
+        $verify(!metadata_exists('post',$postId,$case['key']),'Field reset '.$case['key']);
+    }
+} finally { wp_delete_post($postId,true); }
+$owner=wp_insert_user(['user_login'=>'wpe_owner_'.wp_generate_password(8,false,false),'user_pass'=>wp_generate_password(),'role'=>'author']);
+$visitor=wp_insert_user(['user_login'=>'wpe_guest_'.wp_generate_password(8,false,false),'user_pass'=>wp_generate_password(),'role'=>'subscriber']);
+$authPost=0;
+$oldUser=get_current_user_id();
+try {
+    $verify(!is_wp_error($owner) && !is_wp_error($visitor),'Auth fixtures');
+    $authPost=wp_insert_post(['post_title'=>'Option runtime authorization fixture','post_type'=>'post','post_status'=>'draft','post_author'=>$owner],true);
+    $verify(!is_wp_error($authPost) && $authPost>0,'Auth post');
+    $field=$definitions->normalize(['uuid'=>wp_generate_uuid4(),'key'=>'audit_rest_auth','label'=>'Audit','type'=>'text']);
+    $compiler=new \WPEssential\Modules\Fields\PostMetaRegistrationCompiler();
+    $registration=$compiler->compile($field,'post',showInRest:true);
+    $auth=$registration['args']['auth_callback'];
+    wp_set_current_user($owner);
+    $verify($auth(false,'audit_rest_auth',$authPost,$owner,'edit_post_meta',[])===true,'Owner denied');
+    $verify($auth(false,'audit_rest_auth',$authPost,$visitor,'edit_post_meta',[])===false,'Subscriber inherited current user access');
+    wp_set_current_user($visitor);
+    $verify($auth(false,'audit_rest_auth',$authPost,$owner,'edit_post_meta',[])===true,'Explicit owner principal lost access');
+    $verify($auth(false,'audit_rest_auth',$authPost,0,'edit_post_meta',[])===false,'Anonymous accepted');
+} finally {
+    wp_set_current_user($oldUser);
+    if (is_int($authPost) && $authPost>0) wp_delete_post($authPost,true);
+    require_once ABSPATH.'wp-admin/includes/user.php';
+    foreach ([$owner,$visitor] as $id) if (is_int($id) && $id>0) wp_delete_user($id);
+}
+echo "FIELD_STORAGE_SCENARIOS_PASS\n";
 $index = [];
 foreach (["cpt","fields","columns","relations"] as $name) {
     $contract = $reader->read($name);
@@ -222,7 +272,7 @@ for (const row of rows) {
 }
 assert.deepEqual(registryTotals,{registered:613,nonAtomic:37});
 console.log('WORDPRESS_REGISTRY',JSON.stringify(registryTotals));
-assert.ok(response.includes('COLUMN_SCENARIOS_PASS'));
+assert.ok(response.includes('COLUMN_SCENARIOS_PASS') && response.includes('FIELD_STORAGE_SCENARIOS_PASS'));
 const controls = {};
 for (const file of readdirSync(dir).filter(name => name.endsWith('.json') && name!=='results.json')) {
   controls[file.slice(0,-5)] = JSON.parse(readFileSync(join(dir,file),'utf8'));
@@ -281,6 +331,16 @@ for (const row of rows) {
     'cpt.supports.feature_args':'Registered schema projected in PHP. See the paired browser evidence for Editor Notes.'
   };
   if(cptChecks[row.id]) row.execution=cptChecks[row.id];
+  row.scenarios = [];
+  const direct = {
+    'fields.behavior.rest_auth': 'WordPress meta auth callback accepts explicit owner, rejects subscriber and anonymous regardless of current user',
+    'fields.behavior.storage_single': 'WordPress scalar metadata: write, uncached read, native shape, reset',
+    'fields.behavior.storage_serialized': 'WordPress clone aggregate: write, uncached read, single array row, reset',
+    'fields.behavior.value_raw': 'WordPress native metadata read checked independently of normalized result',
+    'fields.behavior.validation_email': 'WordPress valid email saved, invalid write rejected, original unchanged, reset',
+    'columns.export.formula_injection': 'CSV formula markers neutralized and Unicode retained'
+  };
+  if (direct[row.id]) row.scenarios.push({kind:'wordpress-execution',detail:direct[row.id]});
   row.evidence = matches;
   row.persistence = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
 

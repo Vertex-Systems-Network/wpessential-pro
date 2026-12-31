@@ -75,7 +75,21 @@ jobs:
           find frameworks tests tools -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > /dev/null
 
       - name: Pro unit tests
-        run: vendor/bin/phpunit --configuration=phpunit.xml.dist
+        run: vendor/bin/phpunit --configuration=phpunit.xml.dist --log-junit /tmp/wpe-option-tests.xml
+
+      - name: Reconcile all source IDs with executed unit scenarios
+        run: |
+          node tests/e2e/option-scenarios.mjs /tmp/wpe-option-tests.xml /tmp/wpe-option-scenarios.json
+
+      - name: Upload option scenario evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: option-scenarios-${{ github.run_id }}
+          path: |
+            /tmp/wpe-option-tests.xml
+            /tmp/wpe-option-scenarios.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Install locked admin build graph
         run: npm ci --ignore-scripts

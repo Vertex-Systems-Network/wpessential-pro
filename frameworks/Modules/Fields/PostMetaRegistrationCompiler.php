@@ -104,10 +104,11 @@ final readonly class PostMetaRegistrationCompiler {
 					string $capability,
 					array $caps,
 				): bool {
-					unset( $allowed, $registeredMetaKey, $userId, $capability, $caps );
+					unset( $allowed, $registeredMetaKey, $capability, $caps );
 					return $objectId > 0
-						&& function_exists( 'current_user_can' )
-						&& current_user_can( 'edit_post', $objectId );
+						&& $userId > 0
+						&& function_exists( 'user_can' )
+						&& user_can( $userId, 'edit_post', $objectId );
 				},
 				'show_in_rest'      => $this->restExposure( $showInRest, $shape ),
 				'revisions_enabled' => $revisionsEnabled,
