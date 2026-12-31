@@ -77,11 +77,34 @@ final class FieldValueNormalizer {
 				}
 			}
 		}
+		if ( in_array( $type, [ 'wysiwyg', 'block_editor' ], true ) ) {
+			if ( ! function_exists( 'wp_kses_post' ) ) {
+				throw new InvalidArgumentException( 'WordPress content sanitization is required.' );
+			}
+			return wp_kses_post( $this->stringValue( $field, $value ) );
+		}
+		if ( in_array( $type, [ 'key_value', 'palette' ], true ) ) {
+			if ( ! is_array( $value ) || ! array_is_list( $value ) || count( $value ) > 100 ) {
+				throw new InvalidArgumentException( 'Provide at most 100 list entries.' );
+			}
+			if ( $type === 'palette' ) {
+				return array_map( fn ( mixed $color ): string => $this->colorValue( $field, $color ), $value );
+			}
+			$keys = [];
+			foreach ( $value as $pair ) {
+				if ( ! is_array( $pair ) || count( $pair ) !== 2 || ! is_string( $pair['key'] ?? null ) || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/D', $pair['key'] )
+					|| isset( $keys[ $pair['key'] ] ) || ! is_string( $pair['value'] ?? null ) || preg_match( '/\R/', $pair['value'] ) || strlen( $pair['value'] ) > 1024 ) {
+					throw new InvalidArgumentException( 'Use unique key=value pairs, one per line.' );
+				}
+				$keys[ $pair['key'] ] = true;
+			}
+			return $value;
+		}
 		if ( isset( self::COMPONENTS[ $type ] ) ) {
 			return $this->components( $field, $value );
 		}
 		return match ( $type ) {
-			'text', 'textarea', 'wysiwyg', 'block_editor', 'code_editor', 'markdown', 'phone' => $this->stringValue( $field, $value ),
+			'text', 'textarea', 'code_editor', 'markdown', 'phone' => $this->stringValue( $field, $value ),
 			'email' => $this->emailValue( $field, $value ),
 			'url', 'oembed' => $this->urlValue( $field, $value ),
 			'number', 'range', 'angle' => $this->numberValue( $field, $value ),

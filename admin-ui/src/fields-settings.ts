@@ -482,6 +482,10 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	box.append( el( 'summary', undefined, 'Field settings' ) );
 	const grid = el( 'div', 'wpessential-fields-settings-grid' );
 	box.append( grid );
+	if ( [ 'heading', 'separator', 'accordion', 'message' ].includes( type ) ) {
+		grid.append( el( 'p', undefined, 'Use the label and instructions for this layout element. No value is stored.' ) );
+		return box;
+	}
 
 	const bindTick = ( key: string, label: string, checked: boolean, write: ( on: boolean ) => void ): void => {
 		const control = tickBox( id( key ), label, checked );

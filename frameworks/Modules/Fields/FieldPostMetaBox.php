@@ -46,6 +46,10 @@ final class FieldPostMetaBox {
 		'advanced_date' => 'components',
 		'icon' => 'text',
 		'page_link' => 'number',
+		'palette' => 'textarea',
+		'key_value' => 'textarea',
+		'wysiwyg' => 'textarea',
+		'block_editor' => 'textarea',
 		'markdown' => 'textarea',
 		'code_editor' => 'textarea',
 		'text_list' => 'textarea',
@@ -143,6 +147,22 @@ final class FieldPostMetaBox {
 		foreach ( $fields as $field ) {
 			$type = (string) ( $field['type'] ?? '' );
 			$uuid = (string) ( $field['uuid'] ?? '' );
+			if ( in_array( $type, [ 'heading', 'separator', 'accordion', 'message' ], true ) ) {
+				$title = esc_html( (string) ( $field['label'] ?? '' ) );
+				$copy = esc_html( (string) ( $field['instructions'] ?? '' ) );
+				echo '<tr><td colspan="2">';
+				if ( $type === 'separator' ) {
+					echo '<hr>';
+				} elseif ( $type === 'accordion' ) {
+					echo '<details><summary>' . $title . '</summary><p>' . $copy . '</p></details>';
+				} elseif ( $type === 'message' ) {
+					echo '<p><strong>' . $title . '</strong> ' . $copy . '</p>';
+				} else {
+					echo '<h3>' . $title . '</h3><p>' . $copy . '</p>';
+				}
+				echo '</td></tr>';
+				continue;
+			}
 			if ( ! isset( self::INPUTS[ $type ] ) || $uuid === '' ) {
 				continue;
 			}
@@ -152,7 +172,17 @@ final class FieldPostMetaBox {
 			$conditions = FieldConditionalLogic::groups( (array) ( $field['settings'] ?? [] ) );
 			$hideOnMatch = ( $field['settings']['conditional_action'] ?? 'show' ) === 'hide';
 			echo '<tr data-wpe-key="' . esc_attr( (string) ( $field['key'] ?? '' ) ) . '"' . ( $conditions !== [] ? ( $hideOnMatch ? ' data-wpe-invert="1"' : '' ) . ' data-wpe-conditions="' . esc_attr( (string) wp_json_encode( $conditions ) ) . '"' : '' ) . '><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) ( $field['label'] ?? $field['key'] ?? '' ) ) . '</label>' . self::keyBadge( (string) ( $field['key'] ?? '' ) ) . '</th><td>';
-			if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
+			if ( $type === 'wysiwyg' && function_exists( 'wp_editor' ) ) {
+				wp_editor( is_string( $value ) ? $value : '', 'wpe' . str_replace( '-', '', $uuid ), [ 'textarea_name' => $name, 'textarea_rows' => 6, 'media_buttons' => false ] );
+			} elseif ( $type === 'key_value' ) {
+				$lines = [];
+				foreach ( (array) $value as $pair ) {
+					if ( is_array( $pair ) ) {
+						$lines[] = (string) ( $pair['key'] ?? '' ) . '=' . (string) ( $pair['value'] ?? '' );
+					}
+				}
+				echo '<textarea class="large-text" rows="5" placeholder="key=value" name="' . esc_attr( $name ) . '" id="' . esc_attr( $id ) . '">' . esc_textarea( implode( "\n", $lines ) ) . '</textarea>';
+			} elseif ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
 				foreach ( FieldValueNormalizer::COMPONENTS[ $type ] as $part => $kind ) {
 					$shown = is_array( $value ) && is_scalar( $value[ $part ] ?? null ) ? (string) $value[ $part ] : '';
 					$input = match ( $kind ) {
@@ -165,10 +195,10 @@ final class FieldPostMetaBox {
 					};
 					echo '<label>' . esc_html( ucfirst( $part ) ) . ' <input type="' . esc_attr( $input ) . '"' . ( $input === 'number' ? ' step="any"' : '' ) . ' name="' . esc_attr( $name . '[' . $part . ']' ) . '" placeholder="' . esc_attr( $hint ) . '" value="' . esc_attr( $shown ) . '"></label> ';
 				}
-			} elseif ( in_array( $type, [ 'text_list', 'posts', 'gallery', 'file_advanced', 'taxonomy', 'user' ], true ) && ( ! in_array( $type, [ 'taxonomy', 'user' ], true ) || ( $field['settings']['multiple'] ?? false ) === true ) ) {
-				$hint = $type === 'text_list' ? __( 'One value per line', 'wpessential' ) : __( 'One WordPress object ID per line', 'wpessential' );
+			} elseif ( in_array( $type, [ 'text_list', 'palette', 'posts', 'gallery', 'file_advanced', 'taxonomy', 'user' ], true ) && ( ! in_array( $type, [ 'taxonomy', 'user' ], true ) || ( $field['settings']['multiple'] ?? false ) === true ) ) {
+				$hint = in_array( $type, [ 'text_list', 'palette' ], true ) ? __( 'One value per line', 'wpessential' ) : __( 'One WordPress object ID per line', 'wpessential' );
 				echo '<textarea rows="4" class="large-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" placeholder="' . esc_attr( $hint ) . '">' . esc_textarea( implode( "\n", array_map( 'strval', (array) $value ) ) ) . '</textarea>';
-			} elseif ( in_array( $type, [ 'textarea', 'markdown', 'code_editor' ], true ) ) {
+			} elseif ( in_array( $type, [ 'textarea', 'markdown', 'code_editor', 'wysiwyg', 'block_editor' ], true ) ) {
 				echo '<textarea class="large-text" rows="' . esc_attr( (string) max( 1, min( 100, (int) ( $field['settings']['rows'] ?? 4 ) ) ) ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( is_scalar( $value ) ? (string) $value : '' ) . '</textarea>';
 			} elseif ( $type === 'group' || $type === 'repeater' ) {
 				self::renderContainer( $type, $field, $id, $name, $value );
@@ -553,7 +583,17 @@ JS
 		if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
 			return is_array( $raw ) && array_filter( $raw, static fn ( mixed $item ): bool => $item !== '' ) === [] ? null : $raw;
 		}
-		if ( in_array( $type, [ 'text_list', 'posts', 'gallery', 'file_advanced' ], true ) || ( in_array( $type, [ 'taxonomy', 'user' ], true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
+		if ( $type === 'key_value' && is_string( $raw ) ) {
+			$pairs = [];
+			foreach ( preg_split( '/\R/', $raw ) ?: [] as $line ) {
+				if ( trim( $line ) !== '' ) {
+					$parts = explode( '=', $line, 2 );
+					$pairs[] = [ 'key' => trim( $parts[0] ), 'value' => $parts[1] ?? null ];
+				}
+			}
+			return $pairs;
+		}
+		if ( in_array( $type, [ 'text_list', 'palette', 'posts', 'gallery', 'file_advanced' ], true ) || ( in_array( $type, [ 'taxonomy', 'user' ], true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
 			$lines = is_array( $raw ) ? $raw : preg_split( '/\R/', (string) $raw );
 			return array_values( array_filter( array_map( 'trim', array_filter( (array) $lines, 'is_scalar' ) ), static fn ( string $line ): bool => $line !== '' ) );
 		}

@@ -11,3 +11,5 @@ Network scope is for user-to-user definitions owned and managed on the network m
 Choose Comments and a parent post type to bind comment metadata on the WordPress comment edit screen. Saves require edit_comment, a valid screen nonce and an applicable published group. Existing term, user and post groups are unchanged.
 
 Reference-only mode validates owner access without editing referenced records. Existing owner-bound definitions do not opt in automatically. Named component inputs accept full objects. Date ranges require an ordered pair, colors use hex, money uses an amount and a three-letter currency code.
+
+Headings, separators, accordions and messages use label and instructions without storing meta. Palette takes one color per line. Key/value entries use key=value. WYSIWYG uses the WordPress editor, while block content is edited as sanitized source text.

@@ -22,6 +22,8 @@ final readonly class PostMetaRegistrationCompiler {
 		'datetime',
 		'color',
 		'phone',
+		'wysiwyg',
+		'block_editor',
 		'markdown',
 		'code_editor',
 		'oembed',
@@ -147,7 +149,7 @@ final readonly class PostMetaRegistrationCompiler {
 		if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
 			return [ 'type' => 'object', 'single' => true, 'item_type' => null, 'multi_row' => false ];
 		}
-		if ( $type === 'group' || $type === 'repeater' ) {
+		if ( in_array( $type, [ 'group', 'repeater', 'key_value' ], true ) ) {
 			// One meta row holds the whole structure; the sanitizer validates every subfield.
 			return [
 				'type'      => $type === 'group' ? 'object' : 'array',
@@ -157,7 +159,7 @@ final readonly class PostMetaRegistrationCompiler {
 			];
 		}
 
-		if ( in_array( $type, [ 'text_list', 'checkbox_list' ], true ) || ( in_array( $type, self::CHOICE_TYPES, true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
+		if ( in_array( $type, [ 'text_list', 'checkbox_list', 'palette' ], true ) || ( in_array( $type, self::CHOICE_TYPES, true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
 			return [
 				'type'      => 'array',
 				'single'    => true,

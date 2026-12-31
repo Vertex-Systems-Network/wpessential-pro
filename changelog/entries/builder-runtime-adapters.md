@@ -6,3 +6,4 @@
 - Compile scalar, choice and entity-list storage shapes and support comment metadata on eligible comment edit screens.
 - Add named component inputs and validated object storage for visual, date-range, link, currency and quantity fields plus page and icon references.
 - Require explicit reference storage and verify object access before accepting user, term, menu, sidebar or page references.
+- Render non-storing layout elements and add sanitized content, key/value and palette editors.

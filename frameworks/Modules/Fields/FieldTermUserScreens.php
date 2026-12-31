@@ -120,6 +120,9 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		self::targets( $payload );
 		$compiler = new PostMetaRegistrationCompiler();
 		foreach ( (array) ( $payload['fields'] ?? [] ) as $field ) {
+			if ( ( $field['stores_value'] ?? true ) === false ) {
+				continue;
+			}
 			$compiler->compile( $field, 'post' ); // The shape is the same for term and user meta.
 		}
 	}

@@ -366,4 +366,4 @@ assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
 console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
 for (const key of ['relations','columns','columns-verified','cpt','provider-previews','provider-roundtrip','fields-text']) assert.ok(controls[key]?.length, 'Missing runtime capture '+key);
-assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,53);
+assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,61);
