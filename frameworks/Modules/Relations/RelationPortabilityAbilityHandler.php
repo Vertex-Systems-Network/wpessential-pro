@@ -29,14 +29,14 @@ final readonly class RelationPortabilityAbilityHandler implements AbilityHandler
 
 	public function handle( array $input, ExecutionContext $context ): mixed {
 		return match ( $this->action ) {
-			self::EXPORT => $this->export( $input ),
+			self::EXPORT => $this->export( $input, $context ),
 			self::IMPORT => $this->import( $input ),
 			default => throw new RuntimeException( 'Unsupported Relation portability action.' ),
 		};
 	}
 
 	/** @param array<string,mixed> $input */
-	private function export( array $input ): array {
+	private function export( array $input, ExecutionContext $context ): array {
 		$ids = $input['definition_ids'] ?? [];
 		if ( ! is_array( $ids ) || ! array_is_list( $ids ) ) {
 			throw new InvalidArgumentException( 'Relation portability definition_ids must be a list.' );
@@ -50,7 +50,7 @@ final readonly class RelationPortabilityAbilityHandler implements AbilityHandler
 		}
 
 		/** @var list<string> $ids */
-		return $this->portability->export( $ids );
+		return $this->portability->export( $ids, $context );
 	}
 
 	/** @param array<string,mixed> $input */

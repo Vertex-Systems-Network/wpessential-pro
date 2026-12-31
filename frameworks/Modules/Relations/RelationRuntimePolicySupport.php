@@ -107,11 +107,11 @@ final readonly class RelationRuntimePolicySupport {
 			);
 		}
 
-		if ( array_key_exists( 'rest_policy', $payload ) ) {
+		if ( array_key_exists( 'rest_policy', $payload ) && ( ! is_bool( $payload['rest_policy']['expose'] ?? null ) || ( $payload['rest_policy']['namespace'] ?? null ) !== null ) ) {
 			$issues[] = $this->issue(
 				'relation.runtime.rest_policy.unsupported',
 				'rest_policy',
-				'Per-definition Relation REST exposure policy is not yet enforced by the shared REST/Data Source layer.',
+				'Only boolean REST exposure on the default namespace is supported.',
 			);
 		}
 
