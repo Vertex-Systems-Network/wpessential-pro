@@ -237,9 +237,36 @@ final class FieldValueNormalizer {
 		return $value;
 	}
 
+	/** @param array<string,mixed> $field */
+	public static function resolveChoices( array $field ): mixed {
+		$settings = $field['settings'] ?? [];
+		$source = $settings['choice_provider'] ?? null;
+		if ( $source === null ) {
+			return $settings['choices'] ?? null;
+		}
+		$args = [ 'public' => true ];
+		if ( ( $settings['choice_custom_only'] ?? false ) === true ) {
+			$args['_builtin'] = false;
+		}
+		$objects = match ( $source ) {
+			'post_types' => function_exists( 'get_post_types' ) ? get_post_types( $args, 'objects' ) : [],
+			'taxonomies' => function_exists( 'get_taxonomies' ) ? get_taxonomies( $args, 'objects' ) : [],
+			default => [],
+		};
+		$choices = [];
+		foreach ( $objects as $key => $object ) {
+			if ( ! is_string( $key ) || ! is_string( $object->label ?? null ) ) {
+				continue;
+			}
+			$choices[ $key ] = $object->label . ( ( $settings['choice_show_slug'] ?? false ) === true ? ' (' . $key . ')' : '' );
+		}
+		natcasesort( $choices );
+		return $choices;
+	}
+
 	/** @param array<string,mixed> $field @param list<int|float|string|bool> $values */
 	private function assertChoiceMembership( array $field, array $values ): void {
-		$choices = $field['settings']['choices'] ?? null;
+		$choices = self::resolveChoices( $field );
 		if ( $choices === null ) {
 			return;
 		}

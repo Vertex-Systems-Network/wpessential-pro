@@ -1955,10 +1955,13 @@ function wirePreview(
 	presentation.addEventListener( 'input', () => {
 		body.querySelectorAll<HTMLElement>( '[data-wpe-preview-value]' ).forEach( paint );
 	} );
+	const tools = document.createElement( 'fieldset' );
+	tools.hidden = true;
 	section.append(
 		title,
 		description,
 		controls,
+		tools,
 		bulkControls,
 		previewStatus,
 		presentation,
@@ -1974,7 +1977,7 @@ function wirePreview(
 	const bulkRows = new Map< number, Record< string, string | null > >();
 	const bulkMode = document.createElement( 'select' );
 	bulkMode.setAttribute( 'aria-label', 'Bulk numeric operation' );
-	bulkMode.append( new Option( 'Set value', 'set' ), new Option( 'Add to preview values', 'add' ), new Option( 'Subtract from preview values', 'subtract' ) );
+	bulkMode.append( new Option( 'Set value', 'set' ), new Option( 'Add to preview values', 'add' ), new Option( 'Subtract from preview values', 'subtract' ), new Option( 'Multiply preview values', 'multiply' ), new Option( 'Adjust by percent', 'percent' ) );
 	const selectedPostIds = new Set< number >();
 	const bulkTargets = new Map< string, BulkTarget >();
 
@@ -2079,6 +2082,8 @@ function wirePreview(
 		lastReturned = 0;
 		previous.disabled = true;
 		next.disabled = true;
+		tools.hidden = true;
+		tools.replaceChildren();
 		head.replaceChildren();
 		body.replaceChildren();
 		selectedPostIds.clear();
@@ -2100,6 +2105,8 @@ function wirePreview(
 	);
 
 	const render = ( result: PreviewResult ): void => {
+		tools.hidden = true;
+		tools.replaceChildren();
 		head.replaceChildren();
 		body.replaceChildren();
 		selectedPostIds.clear();
@@ -2487,6 +2494,92 @@ function wirePreview(
 			}
 			body.append( tableRow );
 		}
+		const legend = document.createElement( 'legend' );
+		legend.textContent = 'Filter, sort and export this preview page';
+		const search = document.createElement( 'input' );
+		search.type = 'search';
+		search.placeholder = 'Search raw values';
+		search.setAttribute( 'aria-label', search.placeholder );
+		const menu = ( label: string, items: string[] ): HTMLSelectElement => {
+			const select = document.createElement( 'select' );
+			select.setAttribute( 'aria-label', label );
+			items.forEach( ( item, index ) => select.add( new Option( item, String( index ) ) ) );
+			return select;
+		};
+		const labels = result.columns.map( col => col.label );
+		const field = menu( 'Filter column', [ 'All columns', ...labels ] );
+		const mode = menu( 'Comparison', [ 'Contains', 'Equals', 'Starts with', 'Empty', 'Not empty' ] );
+		const order = menu( 'Order by', [ 'Original order', ...labels ] );
+		const direction = menu( 'Direction', [ 'Ascending', 'Descending' ] );
+		const format = menu( 'Export format', [ 'CSV', 'JSON' ] );
+		const output = menu( 'Export values', [ 'Raw', 'Displayed' ] );
+		const count = document.createElement( 'output' );
+		const download = document.createElement( 'button' );
+		download.type = 'button';
+		download.className = 'button';
+		download.textContent = 'Export visible rows';
+		tools.append( legend, field, mode, search, order, direction, format, output, download, count );
+		tools.hidden = false;
+		const rows = Array.from( body.rows );
+		const cells = ( row: HTMLTableRowElement, displayed = false ): string[] =>
+			Array.from( row.querySelectorAll<HTMLElement>( '[data-wpe-preview-value]' ), node =>
+				displayed ? node.textContent ?? '' : values.get( node )?.raw ?? '' );
+		const apply = (): void => {
+			const needle = search.value.trim().toLowerCase();
+			const sorted = rows.slice();
+			const index = order.selectedIndex - 1;
+			if ( index >= 0 ) {
+				const collator = new Intl.Collator( undefined, { numeric: true, sensitivity: 'base' } );
+				sorted.sort( ( a, b ) => {
+					const x = cells( a )[ index ] ?? '';
+					const y = cells( b )[ index ] ?? '';
+					if ( ! x || ! y ) return Number( ! x ) - Number( ! y );
+					const numeric = result.columns[ index ]?.format === 'number' && Number.isFinite( Number( x ) ) && Number.isFinite( Number( y ) );
+					return ( direction.selectedIndex ? -1 : 1 ) * ( numeric ? Number( x ) - Number( y ) : collator.compare( x, y ) );
+				} );
+			}
+			let total = 0;
+			for ( const row of sorted ) {
+				row.hidden = ! cells( row ).some( ( raw, i ) => {
+					if ( field.selectedIndex && field.selectedIndex !== i + 1 ) return false;
+					const value = raw.trim().toLowerCase();
+					if ( mode.selectedIndex === 3 ) return ! value;
+					if ( mode.selectedIndex === 4 ) return !! value;
+					if ( ! needle ) return true;
+					if ( mode.selectedIndex === 1 ) return value === needle;
+					return mode.selectedIndex === 2 ? value.startsWith( needle ) : value.includes( needle );
+				} );
+				if ( ! row.hidden ) total++;
+				body.append( row );
+			}
+			count.textContent = ' ' + total + ' of ' + rows.length + ' rows';
+			download.disabled = total === 0;
+		};
+		for ( const control of [ search, field, mode, order, direction ] ) {
+			control.addEventListener( 'input', () => {
+				if ( selectedPostIds.size && ! writeInFlight ) {
+					selectedPostIds.clear();
+					body.querySelectorAll<HTMLInputElement>( 'td:first-child input[type="checkbox"][aria-label^="Select post "]' ).forEach( box => { box.checked = false; } );
+					syncBulkApply();
+					previewStatus.textContent = 'Selection cleared after changing the preview.';
+				}
+				apply();
+			} );
+		}
+		download.addEventListener( 'click', () => {
+			if ( writeInFlight || inFlight ) return;
+			const data = Array.from( body.rows ).filter( row => ! row.hidden ).map( row => cells( row, output.selectedIndex === 1 ) );
+			const json = format.selectedIndex === 1;
+			const quote = ( value: string ): string => '"' + ( /^[\s]*[=+@-]|^[\t\r\n]/.test( value ) ? "'" : '' ) + value.replace( /"/g, '""' ) + '"';
+			const content = json ? JSON.stringify( { columns: result.columns.map( col => col.key ), rows: data } ) :
+				[ labels, ...data ].map( line => line.map( quote ).join( ',' ) ).join( '\r\n' );
+			const link = document.createElement( 'a' );
+			link.href = URL.createObjectURL( new Blob( [ content ], { type: json ? 'application/json' : 'text/csv;charset=utf-8' } ) );
+			link.download = 'preview.' + ( json ? 'json' : 'csv' );
+			link.click();
+			window.setTimeout( () => URL.revokeObjectURL( link.href ), 1000 );
+		} );
+		apply();
 		table.hidden = false;
 		if ( writeBootstrap !== null && ! rowIdentityReady ) {
 			previewStatus.textContent =
@@ -2533,7 +2626,9 @@ function wirePreview(
 			const delta = Number( parsedValue.value ) * ( bulkMode.value === 'subtract' ? -1 : 1 );
 			for ( const id of selectedIds ) {
 				const raw = bulkRows.get( id )?.[ target.column.key ];
-				const next = Number( raw ) + delta;
+				const current = Number( raw );
+				const next = bulkMode.value === 'multiply' ? current * delta :
+					bulkMode.value === 'percent' ? current * ( 1 + delta / 100 ) : current + delta;
 				if ( ! raw?.trim() || ! Number.isFinite( next ) || Math.abs( next ) > Number.MAX_SAFE_INTEGER ) {
 					previewStatus.textContent = 'Refresh the preview and select only populated numeric cells within the safe range.';
 					return;

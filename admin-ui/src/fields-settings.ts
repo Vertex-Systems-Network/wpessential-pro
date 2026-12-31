@@ -644,7 +644,18 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		}
 	}
 	if ( type === 'select' || type === 'radio' ) {
+		const provider = selectBox( id( 'choice_provider' ), [
+			[ 'manual', 'Manual list' ], [ 'post_types', 'Public post types' ], [ 'taxonomies', 'Public taxonomies' ]
+		], text( settings, 'choice_provider', 'manual' ) );
+		grid.append( labelled( 'Choice source', provider, 'Dynamic sources store the registered slug. Manual choices are retained when switching.' ) );
 		const choices = el( 'textarea' );
+		choices.disabled = provider.value !== 'manual';
+		provider.addEventListener( 'change', () => {
+			choices.disabled = provider.value !== 'manual';
+			setting( 'choice_provider' )( choices.disabled ? provider.value : undefined );
+		} );
+		bindTick( 'choice_show_slug', 'Include slug in dynamic labels', settings.choice_show_slug === true, setting( 'choice_show_slug' ) );
+		bindTick( 'choice_custom_only', 'Exclude built-in registrations from dynamic choices', settings.choice_custom_only === true, setting( 'choice_custom_only' ) );
 		choices.id = id( 'choices' );
 		choices.rows = 4;
 		choices.value = choicesToText( settings.choices );

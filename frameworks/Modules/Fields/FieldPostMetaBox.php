@@ -364,7 +364,7 @@ JS
 	 * @return array<int|string,string>
 	 */
 	public static function choices( array $field ): array {
-		$choices = $field['settings']['choices'] ?? [];
+		$choices = isset( $field['settings']['choice_provider'] ) ? FieldValueNormalizer::resolveChoices( $field ) : ( $field['settings']['choices'] ?? [] );
 		if ( ! is_array( $choices ) ) {
 			return [];
 		}
@@ -568,7 +568,7 @@ JS
 	 * @param array<string,mixed> $field
 	 */
 	private static function choiceValue( array $field, mixed $raw ): mixed {
-		$declared = $field['settings']['choices'] ?? [];
+		$declared = isset( $field['settings']['choice_provider'] ) ? FieldValueNormalizer::resolveChoices( $field ) : ( $field['settings']['choices'] ?? [] );
 		$declared = is_array( $declared ) ? ( array_is_list( $declared ) ? $declared : array_keys( $declared ) ) : [];
 		$map      = [];
 		foreach ( $declared as $choice ) {

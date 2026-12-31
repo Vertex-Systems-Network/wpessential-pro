@@ -39,6 +39,96 @@ final readonly class RelationEdgeMutationService {
 		$this->clock = $clock ?? static fn (): string => gmdate( 'Y-m-d H:i:s' ) . '.000000';
 	}
 
+	/** @return iterable<string,array<string,mixed>> */
+	private function postPolicies(): iterable {
+		foreach ( $this->definitions->byType( RelationDefinitionNormalizer::DEFINITION_TYPE ) as $definition ) {
+			if ( $definition->ownerSurfaceId === RelationDefinitionNormalizer::OWNER_SURFACE_ID
+				&& $definition->status === DefinitionStatus::Published
+				&& RelationRuntimePolicySupport::supportsPostDeletion( $definition->payload ) ) {
+				yield $definition->id => $definition->payload['deletion_policy'];
+			}
+		}
+	}
+
+	public function postDeletionAllowed( int $post ): bool {
+		try {
+			foreach ( $this->postPolicies() as $id => $policy ) {
+				if ( ( ( $policy['from_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countBySource( $id, $post ) > 0 )
+					|| ( ( $policy['to_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countByTarget( $id, $post ) > 0 ) ) {
+					return false;
+				}
+			}
+			return true;
+		} catch ( Throwable ) {
+			return false;
+		}
+	}
+
+	public function detachDeletedPost( int $post ): void {
+		try {
+			foreach ( $this->postPolicies() as $id => $policy ) {
+				if ( ! $this->gateway->countBySource( $id, $post ) && ! $this->gateway->countByTarget( $id, $post ) ) {
+					continue;
+				}
+				try {
+					$this->removeMissingPostEdges( $id, $post, null );
+				} catch ( Throwable ) {
+					do_action( 'wpessential_relation_cleanup_failed', $id, $post );
+				}
+			}
+		} catch ( Throwable ) {
+			do_action( 'wpessential_relation_cleanup_failed', null, $post );
+		}
+	}
+
+	public function repairPost( string $id, int $post, ExecutionContext $context ): int {
+		if ( $context->siteId !== get_current_blog_id() || ! current_user_can( 'manage_options' ) || $post < 1 ) {
+			throw new RuntimeException( 'Repair requires site administrator access.' );
+		}
+		return $this->removeMissingPostEdges( $id, $post, $context );
+	}
+
+	private function removeMissingPostEdges( string $id, int $post, ?ExecutionContext $context ): int {
+		$revision = $this->gateway->beginRelationMutation( $id );
+		try {
+			$payload = $this->mutationPayload( $id );
+			$check = $payload;
+			if ( $context !== null ) {
+				$check['deletion_policy'] = [];
+			}
+			if ( ! RelationRuntimePolicySupport::supportsPostDeletion( $check ) || ( $context !== null && get_post( $post ) !== null ) ) {
+				throw new RuntimeException( 'Only missing posts in site-local post pairs with zero minimums can be repaired.' );
+			}
+			$edges = [];
+			foreach ( [ 'from' => $this->gateway->bySource( $id, $post ), 'to' => $this->gateway->byTarget( $id, $post ) ] as $side => $rows ) {
+				if ( $context === null && ( $payload['deletion_policy'][ $side . '_object' ] ?? 'detach' ) !== 'detach' ) {
+					continue;
+				}
+				foreach ( $rows as $edge ) {
+					$other = $side === 'from' ? $edge->toObjectId : $edge->fromObjectId;
+					if ( $context !== null && $other !== $post && ! current_user_can( 'edit_post', $other ) ) {
+						throw new RuntimeException( 'Cannot edit a linked post.' );
+					}
+					$edges[ $edge->edgeId ] = true;
+				}
+			}
+			if ( ! $edges ) {
+				$this->gateway->rollbackRelationMutation();
+				return 0;
+			}
+			foreach ( array_keys( $edges ) as $edgeId ) {
+				if ( ! $this->gateway->deleteEdge( $id, $edgeId ) ) {
+					throw new RuntimeException( 'Failed to remove an orphan edge.' );
+				}
+			}
+			$this->gateway->completeRelationMutation( $id, $revision );
+			return count( $edges );
+		} catch ( Throwable $error ) {
+			$this->gateway->rollbackRelationMutation();
+			throw $error;
+		}
+	}
+
 	/**
 	 * @param list<int> $targets
 	 * @param list<int> $expected

@@ -20,7 +20,8 @@ final class RoleGrantEditor implements AbilityHandlerInterface {
 		'edit_posts', 'edit_published_posts', 'publish_posts', 'upload_files',
 		'edit_pages', 'edit_published_pages', 'publish_pages', 'edit_others_posts', 'edit_others_pages',
 		'delete_posts', 'delete_pages', 'delete_published_posts', 'delete_published_pages',
-		'read_private_posts', 'read_private_pages', 'manage_categories', 'moderate_comments',
+		'edit_private_posts', 'edit_private_pages', 'delete_private_posts', 'delete_private_pages',
+		'delete_others_posts', 'delete_others_pages', 'read_private_posts', 'read_private_pages', 'manage_categories', 'moderate_comments',
 	];
 
 	public static function allowed( string $role, string $cap ): bool {
