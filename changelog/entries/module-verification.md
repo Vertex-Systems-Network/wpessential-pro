@@ -4,3 +4,5 @@
 - Relations. Configure endpoint deletion preferences, REST exposure and scope in a draft. Reset the policies to defaults before publishing. Runtime guards continue to reject unsupported policies.
 - Columns. Choose a percentage, USD currency, progress, rating or relative-time preview and a text separator for JSON lists. Raw values and exports remain unchanged.
 - Fields. Show a word or Unicode character count with an optional label and enforce its limit on writes.
+
+- Reopen a CPT UI draft through WordPress, compare the effective argument preview with persisted editor notes and rewrite rules, and reopen all five column preview styles across successive saved revisions.

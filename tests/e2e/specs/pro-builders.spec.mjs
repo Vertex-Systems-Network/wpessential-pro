@@ -408,6 +408,25 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
       await expect(title).toHaveValue(name);
     }
   });
+  if(evidenceDir) await audit('admin-columns','preview styles persist on successive revisions',async()=>{
+    test.setTimeout(300000);
+    const ids=[];
+    for (const style of ['currency','progress','rating','relative_time','percentage']) {
+      const layout=root.locator('details.wpessential-columns__layout').first();
+      await layout.evaluate(node=>{node.open=true;});
+      await layout.getByLabel('Preview display style').selectOption(style);
+      await page.getByRole('button',{name:'Save Column Set'}).click();
+      await expect(root.getByText(/Column Set saved as revision \d+/).first()).toBeVisible();
+      await openAdmin(page,'wpessential-admin-columns');
+      const row=page.locator('#wpessential-columns-saved-views tbody tr').filter({hasText:name});
+      await row.hover();
+      await row.locator('[data-wpe-open-view]').click();
+      await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
+      await expect(layout.getByLabel('Preview display style')).toHaveValue(style);
+      ids.push('columns.format.'+style);
+    }
+    writeFileSync(resolve(evidenceDir,'style-revisions.json'),JSON.stringify(ids));
+  });
   await audit('admin-columns', 'columns appear on the Posts list', async () => {
     await page.goto(`${BASE}/wp-admin/edit.php`);
     await expect(page.locator('#wpbody-content')).not.toContainText(/critical error/);
@@ -671,6 +690,8 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await setOption('opt-template','core/paragraph');
   await setOption('opt-template_lock','insert');
   await setOption('opt-meta_box_provider','wordpress.disabled');
+  await setOption('opt-automatic_labels','true');
+  await form.locator('[data-wpessential-cpt-editor-notes]').evaluate(node=>{if(!node.checked) node.click();});
   const support = ['Custom fields','Page attributes','Post formats'];
   for (const label of support) {
     const box = form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'));
@@ -690,11 +711,41 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await expect(form.locator('#wpessential-cpt-opt-template_lock')).toHaveValue('insert');
   await expect(form.locator('#wpessential-cpt-opt-meta_box_provider')).toHaveValue('wordpress.disabled');
   await expect(preview).toContainText('/audit-books/example/');
+  await expect(form.locator('#wpessential-cpt-opt-automatic_labels')).toHaveValue('true');
+  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).toBeChecked();
   const reopened=await snapshot(form);
   expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
   for (const label of support) await expect(form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'))).toBeChecked();
-  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
+  await page.locator('#wpessential-cpt-validate').click();
+  const args = page.locator('[data-wpessential-cpt-effective-args]');
+  await expect(args).toContainText('audit-books');
+  const resolved=JSON.parse(await args.textContent());
+  expect(resolved.rewrite.slug).toBe('audit-books');
+  expect(resolved.template_lock).toBe('insert');
+  expect(resolved.supports.editor.notes).toBe(true);
+  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.supports.feature_args','cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
   captureControls('cpt',entered,reopened);
+  await openAdmin(page,builder.list);
+  await page.locator('[data-wpe-cptui-import]').first().click();
+  const imported='imp_'+RUN;
+  const dialog=page.getByRole('dialog',{name:'Import a Custom Post Type from CPT UI JSON'});
+  await dialog.locator('textarea').fill(JSON.stringify({[imported]:{
+    name:imported,label:'Journal entries',singular_label:'Journal entry',public:'true',
+    rewrite:'true',rewrite_slug:'journal-'+RUN,rewrite_withfront:'false',supports:['title','editor']
+  }}));
+  await dialog.getByRole('button',{name:'Preview import'}).click();
+  const create=dialog.getByRole('button',{name:'Create draft'});
+  await expect(create).toBeEnabled();
+  page.once('dialog',async prompt=>{
+    if(prompt.message().includes('Create a new draft'))await prompt.accept();
+    else await prompt.dismiss();
+  });
+  await create.click();
+  await expect(page.locator('#wpessential-cpt-key')).toHaveValue(imported);
+  await page.reload();
+  await expect(page.locator('#wpessential-cpt-name')).toHaveValue('Journal entries');
+  await expect(page.locator('#wpessential-cpt-rewrite-slug')).toHaveValue('journal-'+RUN);
+  writeFileSync(resolve(evidenceDir,'cpt-import.json'),JSON.stringify(['cpt.compat.import_cpt_ui']));
 });
 
 if (evidenceDir) test('Provider settings survive a real draft save and reopen', async ({page}) => {

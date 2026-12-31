@@ -186,7 +186,7 @@ for (const row of rows) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
-  for (const surface of ['profile-verified','cpt-verified','advanced-verified','verified-range','verified-textarea','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
+  for (const surface of ['profile-verified','cpt-verified','cpt-import','advanced-verified','verified-range','verified-textarea','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
     assert.ok(controls[surface]?.length, 'Missing editor assertion '+surface);
     if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }
@@ -195,6 +195,7 @@ for (const row of rows) {
     matches.push(['relations','draft only, reopened before reset']);
     row.execution='Non-default policy rejected at publish by runtime guard';
   }
+  if(controls['style-revisions']?.includes(row.id)) matches.push(['columns','saved preview style on a new revision and reloaded']);
   if (controls['columns-verified']?.includes(row.id)) matches.push(['columns',row.id]);
   if (controls['provider-roundtrip']?.includes(row.id)) matches.push(['imported settings','saved and reopened']);
   const preview = controls['provider-previews']?.some(p=>row.id==='fields.compat_'+p+'_import');
@@ -208,9 +209,9 @@ for (const row of rows) {
     row.execution = 'Preview checked before append and cancellation left the draft unchanged';
   }
   const cptChecks = {
-    'cpt.compat.import_cpt_ui':'Preview and confirmed draft read back in an isolated in-memory repository',
+    'cpt.compat.import_cpt_ui':'Confirmed draft reloaded through WordPress and verified separately in an isolated repository',
     'cpt.soft.labels_autogenerate':'Automatic label generated and reset in the Free projector',
-    'cpt.soft.effective_args_preview':'Effective PHP arguments checked independently of editor preview',
+    'cpt.soft.effective_args_preview':'Editor preview JSON matched the saved rewrite, block lock and editor notes',
     'cpt.soft.url_preview':'Plain and custom URLs checked in browser before and after reopening',
     'cpt.supports.feature_args':'Registered feature schema projected to editor arguments'
   };
@@ -220,6 +221,8 @@ for (const row of rows) {
 
 }
 assert.deepEqual(controls['field-instructions'], ['fields.field.instructions']);
+assert.equal(controls['style-revisions']?.length,5);
+assert.equal(controls['relation-policies']?.length,4);
 assert.ok(controls['columns-verified'].includes('columns.text.truncate'));
 const restoredControlKeys = Object.fromEntries(Object.entries(controls).filter(([key]) =>
   ['cpt','columns','relations'].includes(key) || /^fields-/.test(key)));
