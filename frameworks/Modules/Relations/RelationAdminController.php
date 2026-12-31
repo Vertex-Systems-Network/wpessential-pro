@@ -263,7 +263,7 @@ final class RelationAdminController {
 			'restrict' => __( 'Restrict', 'wpessential' ),
 			'cascade_provider' => __( 'Provider cascade', 'wpessential' ),
 		];
-		echo '<tr><td colspan="2">' . esc_html__( 'Custom deletion, REST and network policies are draft only. Restore defaults before publishing. These settings do not delete objects or grant access.', 'wpessential' ) . '</td></tr>';
+		echo '<tr><td colspan="2">' . esc_html__( 'Custom deletion and network policies are draft only. REST exposure never grants access without the required permissions.', 'wpessential' ) . '</td></tr>';
 		$this->selectRow( 'delete_from', __( 'Source object deletion', 'wpessential' ), (string) ( $deletion['from_object'] ?? '' ), $choices );
 		$this->selectRow( 'delete_to', __( 'Target object deletion', 'wpessential' ), (string) ( $deletion['to_object'] ?? '' ), $choices );
 		$this->selectRow( 'rest_read', __( 'REST exposure', 'wpessential' ), isset( $payload['rest_policy'] ) ? ( $payload['rest_policy']['expose'] ? 'allow' : 'deny' ) : '', [

@@ -351,10 +351,15 @@ test('Relations: create, reload, edit, delete', async ({ page, audit }) => {
     expect(changed(entered, await snapshot(form), /^(id|expected_revision|relation_key)$/)).toEqual([]);
   });
   await audit('relations', 'publish and manage a connection', async () => {
-    for (const name of ['delete_from','delete_to','rest_read','scope']) await form.locator('[name="'+name+'"]').selectOption('');
+    for (const name of ['delete_from','delete_to','scope']) await form.locator('[name="'+name+'"]').selectOption('');
     await form.locator('select[name=status]').selectOption('published');
     await page.getByRole('button', { name: 'Save relation' }).click();
     await expect(page.locator('tr').filter({ hasText: key })).toContainText(/publish/i);
+    await openAdmin(page, 'wpessential-relations');
+    await page.locator('tr').filter({hasText:key}).getByRole('link',{name:/Edit/}).first().click();
+    await expect(form.locator('[name="rest_read"]')).toHaveValue('deny');
+    await expect(form.locator('select[name=status]')).toHaveValue('published');
+    if (evidenceDir) writeFileSync(resolve(evidenceDir,'published-rest.json'), JSON.stringify([key,'deny']));
   });
 });
 

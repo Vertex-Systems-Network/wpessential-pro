@@ -19,6 +19,36 @@ use WPEssential\Platform\Definitions\InMemoryDefinitionRepository;
 
 final class RelationDefinitionAbilityHandlerTest extends TestCase
 {
+    public function testPublishedRestVisibilityCanBeChangedAndResetFromAdmin(): void
+    {
+        $repo = new InMemoryDefinitionRepository();
+        $save = $this->handler($repo, RelationDefinitionAbilityHandler::SAVE);
+        $list = $this->handler($repo, RelationDefinitionAbilityHandler::LIST);
+        $get = $this->handler($repo, RelationDefinitionAbilityHandler::GET);
+        $rest = new ExecutionContext(new Principal(1), 1, \WPEssential\Platform\Auth\ExecutionChannel::Rest);
+        $input = ['status'=>'published', 'payload'=>$this->payload()];
+        foreach ([false, true, false, null] as $expose) {
+            $input['payload']['rest_policy'] = $expose === null ? null : ['expose'=>$expose];
+            $record = $save->handle($input, $this->context())['definition'];
+            self::assertSame('published', $record['status']);
+            $input['id'] = $record['id'];
+            $input['expected_revision'] = $record['revision'];
+            $lookup = ['id'=>$record['id']];
+            self::assertSame($record['id'], $get->handle($lookup, $this->context())['definition']['id']);
+            self::assertCount($expose === false ? 0 : 1, $list->handle([], $rest)['definitions']);
+            if ($expose === false) {
+                try {
+                    $get->handle($lookup, $rest);
+                    self::fail('Hidden relation returned');
+                } catch (\RuntimeException $e) {
+                    self::assertSame('Relation unavailable for this request.', $e->getMessage());
+                }
+            } else {
+                self::assertSame($record['id'], $get->handle($lookup, $rest)['definition']['id']);
+            }
+        }
+    }
+
     public function testCreateAndUpdateUseCanonicalDefinitionOwnershipRevisionAndChecksum(): void
     {
         $repository = new InMemoryDefinitionRepository();

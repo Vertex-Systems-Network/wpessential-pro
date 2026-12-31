@@ -28,6 +28,7 @@ final readonly class RelationQueryConsumer implements RelationQueryConsumerInter
 	public function describe( string $relationDefinitionId, ExecutionContext $context ): array {
 		$payload    = $this->publishedPayload( $relationDefinitionId, $context );
 		$definition = $this->definition( $relationDefinitionId );
+		RelationRestVisibility::check( $definition, $context );
 
 		return [
 			'contract_version'       => self::CONTRACT_VERSION,

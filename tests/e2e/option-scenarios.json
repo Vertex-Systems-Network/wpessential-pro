@@ -331,5 +331,15 @@
       "detail": "Cardinality limit enforced; global edge budget separate",
       "scope": "bounded"
     }
+  ],
+  "relations.marketaudit.rest_read_policy": [
+    {
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\Relations\\RelationDefinitionAbilityHandlerTest",
+      "tests": [
+        "testPublishedRestVisibilityCanBeChangedAndResetFromAdmin"
+      ],
+      "detail": "Published hidden, exposed and default settings checked on REST list and direct reads",
+      "scope": "execution"
+    }
   ]
 }

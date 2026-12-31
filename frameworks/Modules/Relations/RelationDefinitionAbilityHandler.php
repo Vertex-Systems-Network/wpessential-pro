@@ -50,8 +50,11 @@ final readonly class RelationDefinitionAbilityHandler implements AbilityHandlerI
 	}
 
 	public function handle( array $input, ExecutionContext $context ): mixed {
+		if ( in_array( $this->action, [ self::GET, self::SAVE, self::STATUS ], true ) && is_string( $input['id'] ?? null ) && $input['id'] !== '' ) {
+			RelationRestVisibility::check( $this->owned( $this->requiredUuid( $input, 'id' ) ), $context );
+		}
 		return match ( $this->action ) {
-			self::LIST => $this->list(),
+			self::LIST => $this->list( $context ),
 			self::GET => $this->get( $input ),
 			self::VALIDATE => $this->validation->validate( $input ),
 			self::SAVE => $this->save( $input ),
@@ -61,11 +64,11 @@ final readonly class RelationDefinitionAbilityHandler implements AbilityHandlerI
 	}
 
 	/** @return array{definitions:list<array<string,mixed>>} */
-	private function list(): array {
+	private function list( ExecutionContext $context ): array {
 		$definitions = array_values(
 			array_filter(
 				$this->definitions->byType( RelationDefinitionNormalizer::DEFINITION_TYPE ),
-				static fn ( Definition $definition ): bool => $definition->ownerSurfaceId === RelationDefinitionNormalizer::OWNER_SURFACE_ID,
+				static fn ( Definition $definition ): bool => $definition->ownerSurfaceId === RelationDefinitionNormalizer::OWNER_SURFACE_ID && RelationRestVisibility::allows( $definition, $context ),
 			)
 		);
 		usort(

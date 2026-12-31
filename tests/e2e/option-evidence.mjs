@@ -117,7 +117,7 @@ $reject(fn()=>$project($payload));
 echo "CPT_PROJECTION_PASS\n";
 
 $policies=new \WPEssential\Modules\Relations\RelationRuntimePolicySupport();
-$unsupported=$policies->issues(['deletion_policy'=>['from_object'=>'restrict','to_object'=>'detach'],'rest_policy'=>['expose'=>false],'multisite_scope'=>'network']);
+$unsupported=$policies->issues(['deletion_policy'=>['from_object'=>'restrict','to_object'=>'detach'],'rest_policy'=>['expose'=>false,'namespace'=>'custom/v1'],'multisite_scope'=>'network']);
 foreach (['rest_policy','deletion_policy','multisite_scope'] as $key) {
     if (!in_array($key,array_column($unsupported,'field'),true)) throw new RuntimeException('Unexpected runtime permission: '.$key);
 }
@@ -306,7 +306,11 @@ for (const row of rows) {
     if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }
   if (controls['field-instructions']?.includes(row.id)) matches.push(['fields', 'reopened description']);
-  if(controls['relation-policies']?.includes(row.id)) {
+  if (row.id==='relations.marketaudit.rest_read_policy') {
+    assert.equal(controls['published-rest']?.[1],'deny');
+    matches.push(['relations','published and reopened with REST exposure disabled']);
+    row.execution='Published REST visibility checked by the relation handler tests';
+  } else if(controls['relation-policies']?.includes(row.id)) {
     matches.push(['relations','draft only, reopened before reset']);
     row.execution='Non-default policy rejected at publish by runtime guard';
   }

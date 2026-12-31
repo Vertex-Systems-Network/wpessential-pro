@@ -43,11 +43,21 @@ final readonly class RelationPortabilityService {
 	 * @param list<string> $definitionIds
 	 * @return array{format:string,version:int,definitions:list<array<string,mixed>>}
 	 */
-	public function export( array $definitionIds = [] ): array {
+	public function export( array $definitionIds = [], ?\WPEssential\Platform\Auth\ExecutionContext $context = null ): array {
+		$selected = $this->selectDefinitions( $definitionIds );
+		if ( $context !== null ) {
+			foreach ( $selected as $index => $item ) {
+				if ( $definitionIds !== [] ) {
+					RelationRestVisibility::check( $item, $context );
+				} elseif ( ! RelationRestVisibility::allows( $item, $context ) ) {
+					unset( $selected[ $index ] );
+				}
+			}
+		}
 		return [
 			'format'      => self::FORMAT,
 			'version'     => self::FORMAT_VERSION,
-			'definitions' => array_map( $this->exportDefinition( ... ), $this->selectDefinitions( $definitionIds ) ),
+			'definitions' => array_map( $this->exportDefinition( ... ), array_values( $selected ) ),
 		];
 	}
 

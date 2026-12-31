@@ -37,6 +37,11 @@ final readonly class RelationDiagnosticsAbilityHandler implements AbilityHandler
 		$definitions = $definitionId === null
 			? $this->ownedDefinitions()
 			: [ $this->owned( $definitionId ) ];
+		if ( $definitionId === null ) {
+			$definitions = array_values( array_filter( $definitions, static fn ( Definition $item ): bool => RelationRestVisibility::allows( $item, $context ) ) );
+		} else {
+			RelationRestVisibility::check( $definitions[0], $context );
+		}
 		$edgeCounts  = null;
 		if ( $this->gateway instanceof WpdbRelationEdgeGateway ) {
 			try {
