@@ -198,7 +198,7 @@ for (const row of rows) {
   if(controls['style-revisions']?.includes(row.id)) matches.push(['columns','saved preview style on a new revision and reloaded']);
   if (controls['columns-verified']?.includes(row.id)) matches.push(['columns',row.id]);
   if (controls['provider-roundtrip']?.includes(row.id)) matches.push(['imported settings','saved and reopened']);
-  const preview = controls['provider-previews']?.some(p=>row.id==='fields.compat_'+p+'_import');
+  const preview = (controls['cpt-verified']?.includes('cpt.supports.feature_args') && ['cpt.soft.url_preview','cpt.soft.effective_args_preview'].includes(row.id)) || controls['provider-previews']?.some(p=>row.id==='fields.compat_'+p+'_import');
   if (controls['provider-roundtrip']?.length===5 && ['validation_min_length','validation_max_length','validation_min','validation_max','choices_static'].includes(row.id.replace('fields.behavior.',''))) matches.push(['imported settings','advanced provider assertions']);
   row.browser = controls['browser-results']?.[row.id];
   if (row.browser) assert.deepEqual(row.browser.checks,row.runtime,'UI and runtime disagree on '+row.id);
@@ -213,7 +213,7 @@ for (const row of rows) {
     'cpt.soft.labels_autogenerate':'Automatic label generated and reset in the Free projector',
     'cpt.soft.effective_args_preview':'Editor preview JSON matched the saved rewrite, block lock and editor support',
     'cpt.soft.url_preview':'Plain and custom URLs checked in browser before and after reopening',
-    'cpt.supports.feature_args':'Registered schema projected in PHP. Editor Notes failed in the pinned Free browser fixture.'
+    'cpt.supports.feature_args':'Registered schema projected in PHP. See the paired browser evidence for Editor Notes.'
   };
   if(cptChecks[row.id]) row.execution=cptChecks[row.id];
   row.evidence = matches;

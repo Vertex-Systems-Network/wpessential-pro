@@ -694,13 +694,10 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await setOption('opt-template_lock','insert');
   await setOption('opt-meta_box_provider','wordpress.disabled');
   await setOption('opt-automatic_labels','true');
-  // Keep evidence of the pinned Free regression separate from successful saves.
   const notes = form.locator('[data-wpessential-cpt-editor-notes]');
   await notes.evaluate(node=>{if(!node.checked) node.click();});
   await page.locator('#wpessential-cpt-validate').click();
-  await expect(page.locator('#wpessential-cpt-validation')).toContainText('Unsupported CPT editor support "editor_notes"');
-  console.log('PINNED_FREE_LIMITATION editor_notes rejected during validation');
-  await form.locator('[data-wpessential-cpt-editor-notes]').evaluate(node=>{if(node.checked) node.click();});
+  await expect(page.locator('[data-wpessential-cpt-effective-args]')).toContainText('"notes": true');
   const support = ['Custom fields','Page attributes','Post formats'];
   for (const label of support) {
     const box = form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'));
@@ -721,7 +718,7 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await expect(form.locator('#wpessential-cpt-opt-meta_box_provider')).toHaveValue('wordpress.disabled');
   await expect(preview).toContainText('/audit-books/example/');
   await expect(form.locator('#wpessential-cpt-opt-automatic_labels')).toHaveValue('true');
-  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).not.toBeChecked();
+  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).toBeChecked();
   const reopened=await snapshot(form);
   expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
   for (const label of support) await expect(form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'))).toBeChecked();
@@ -731,8 +728,8 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   const resolved=JSON.parse(await args.textContent());
   expect(resolved.rewrite.slug).toBe('audit-books');
   expect(resolved.template_lock).toBe('insert');
-  expect(Object.values(resolved.supports)).toContain('editor');
-  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
+  expect(resolved.supports.editor.notes).toBe(true);
+  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.supports.feature_args','cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
   captureControls('cpt',entered,reopened);
   await openAdmin(page,builder.list);
   await page.locator('[data-wpe-cptui-import]').first().click();
