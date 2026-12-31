@@ -114,14 +114,23 @@ final readonly class RolesAdmin {
 		}
 		echo '</select></label> <button class="button">' . esc_html__( 'Filter roles', 'wpessential' ) . '</button></form>';
 		$impact = $read->capabilityImpact( $key, $context );
-		echo '<h2>' . esc_html( $key ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'wpessential' ) . '</th><th>' . esc_html__( 'Explicit setting', 'wpessential' ) . '</th><th>' . esc_html__( 'Change for all users of this role', 'wpessential' ) . '</th></tr></thead><tbody>';
+		$schema = [
+			'schemaVersion' => 1, 'id' => 'role-grants', 'type' => 'listing',
+			'itemsLabel' => __( 'Roles', 'wpessential' ), 'perPage' => 20,
+			'columns' => [
+				[ 'key' => 'role', 'label' => __( 'Role', 'wpessential' ), 'visible' => true, 'required' => true, 'sort' => 'text' ],
+				[ 'key' => 'grant', 'label' => __( 'Explicit setting', 'wpessential' ), 'visible' => true, 'sort' => 'text' ],
+				[ 'key' => 'actions', 'label' => __( 'Change for all users of this role', 'wpessential' ), 'visible' => true, 'required' => true ],
+			],
+		];
+		echo '<h2>' . esc_html( $key ) . '</h2><table id="wpessential-role-grants-table" data-wpe-listing-schema="' . esc_attr( (string) wp_json_encode( $schema ) ) . '" class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'wpessential' ) . '</th><th>' . esc_html__( 'Explicit setting', 'wpessential' ) . '</th><th>' . esc_html__( 'Change for all users of this role', 'wpessential' ) . '</th></tr></thead><tbody>';
 		foreach ( $catalog['roles'] as $role ) {
 			$value = $role['capabilities'][ $key ] ?? null;
 			if ( in_array( $filter, [ 'absent', 'allow', 'deny' ], true ) && $filter !== ( $value === null ? 'absent' : ( $value ? 'allow' : 'deny' ) ) ) {
 				continue;
 			}
 			$label = $value === null ? __( 'Absent', 'wpessential' ) : ( $value ? __( 'Allow', 'wpessential' ) : __( 'Deny', 'wpessential' ) );
-			echo '<tr><th scope="row">' . esc_html( $role['name'] ) . '</th><td>' . esc_html( $label ) . '</td><td>';
+			echo '<tr data-wpe-native-row data-wpe-search-text="' . esc_attr( $role['name'] . ' ' . $role['key'] . ' ' . $label ) . '"><th scope="row">' . esc_html( $role['name'] ) . '</th><td>' . esc_html( $label ) . '</td><td>';
 			$slug = $role['key'];
 			if ( RoleGrantEditor::allowed( $slug, $key ) ) {
 				$count = 0;

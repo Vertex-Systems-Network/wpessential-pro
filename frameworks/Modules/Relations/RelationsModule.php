@@ -210,6 +210,22 @@ final class RelationsModule implements ModuleInterface {
 		$admin = new RelationAdminController( $abilities, $contexts, edges: $edges instanceof RelationEdgeMutationService ? $edges : null );
 		$services->set( 'module.relations.admin', $admin );
 		$admin->register();
+		if ( $edges instanceof RelationEdgeMutationService && function_exists( 'get_current_blog_id' ) && function_exists( 'add_filter' ) && function_exists( 'add_action' ) ) {
+			$site = get_current_blog_id();
+			$guard = static function ( mixed $decision, \WP_Post $post ) use ( $edges, $site ): mixed {
+				if ( $site !== get_current_blog_id() || $decision !== null ) {
+					return $decision;
+				}
+				return $edges->postDeletionAllowed( $post->ID ) ? null : false;
+			};
+			add_filter( 'pre_delete_post', $guard, PHP_INT_MAX, 2 );
+			add_filter( 'pre_delete_attachment', $guard, PHP_INT_MAX, 2 );
+			add_action( 'deleted_post', static function ( int $id ) use ( $edges, $site ): void {
+				if ( $site === get_current_blog_id() ) {
+					$edges->detachDeletedPost( $id );
+				}
+			} );
+		}
 	}
 
 	private function registerEdgePersistence( ServiceRegistryInterface $services ): void {

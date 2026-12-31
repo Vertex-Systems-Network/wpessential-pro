@@ -11,6 +11,21 @@ use WPEssential\Modules\Relations\RelationEndpointSupport;
 
 final class RelationDefinitionValidationServiceTest extends TestCase
 {
+    public function testPostDeletionPoliciesRespectEndpointAndMinimumBoundaries(): void
+    {
+        $payload = $this->payload();
+        $payload['to'] = $payload['from'];
+        $payload['deletion_policy'] = ['from_object' => 'restrict', 'to_object' => 'detach'];
+        $service = $this->service();
+        $validate = static fn (array $candidate): array => $service->validate(['payload' => $candidate, 'status' => 'published']);
+        self::assertTrue($validate($payload)['valid']);
+        $payload['deletion_policy']['from_object'] = 'cascade_provider';
+        self::assertFalse($validate($payload)['valid']);
+        $payload['deletion_policy']['from_object'] = 'detach';
+        $payload['bounds'] = ['from_min' => 1];
+        self::assertFalse($validate($payload)['valid']);
+    }
+
     public function testPublishedRegisteredNativeEndpointsAreAccepted(): void
     {
         $service = $this->service();

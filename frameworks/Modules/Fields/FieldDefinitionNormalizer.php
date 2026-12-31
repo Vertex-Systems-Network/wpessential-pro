@@ -211,6 +211,15 @@ final class FieldDefinitionNormalizer {
 			}
 		}
 
+		if ( isset( $settings['choice_provider'] ) && ( ! in_array( $type, [ 'select', 'radio', 'button_group', 'checkbox_list' ], true )
+			|| ! in_array( $settings['choice_provider'], [ 'post_types', 'taxonomies' ], true ) ) ) {
+			throw new InvalidArgumentException( 'Unsupported dynamic choice provider.' );
+		}
+		foreach ( [ 'choice_custom_only', 'choice_show_slug' ] as $option ) {
+			if ( array_key_exists( $option, $settings ) && ! is_bool( $settings[ $option ] ) ) {
+				throw new InvalidArgumentException( 'Choice provider switches must be boolean.' );
+			}
+		}
 		if ( array_key_exists( 'conditional_enabled', $settings ) && ! is_bool( $settings['conditional_enabled'] ) ) {
 			throw new InvalidArgumentException( 'Conditional visibility requires a boolean switch.' );
 		}

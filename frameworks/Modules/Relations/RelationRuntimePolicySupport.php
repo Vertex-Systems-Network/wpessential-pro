@@ -83,11 +83,11 @@ final readonly class RelationRuntimePolicySupport {
 			);
 		}
 
-		if ( array_key_exists( 'deletion_policy', $payload ) ) {
+		if ( array_key_exists( 'deletion_policy', $payload ) && ! self::supportsPostDeletion( $payload ) ) {
 			$issues[] = $this->issue(
 				'relation.runtime.deletion_policy.unsupported',
 				'deletion_policy',
-				'Per-definition Relation deletion policy is not yet wired to object and definition deletion hooks.',
+				'Use site-local post pairs with zero minimums, edge deletion enabled and detach or restrict.',
 			);
 		}
 
@@ -137,6 +137,18 @@ final readonly class RelationRuntimePolicySupport {
 		}
 
 		return $issues;
+	}
+
+	/** @param array<string,mixed> $payload */
+	public static function supportsPostDeletion( array $payload ): bool {
+		$policy = $payload['deletion_policy'] ?? null;
+		return is_array( $policy ) && ( $policy['delete_edges'] ?? true ) === true
+			&& ( $payload['multisite_scope'] ?? 'site' ) === 'site'
+			&& ( $payload['from']['object_type'] ?? null ) === 'post'
+			&& ( $payload['to']['object_type'] ?? null ) === 'post'
+			&& ( $payload['bounds']['from_min'] ?? 0 ) === 0 && ( $payload['bounds']['to_min'] ?? 0 ) === 0
+			&& in_array( $policy['from_object'] ?? 'detach', [ 'detach', 'restrict' ], true )
+			&& in_array( $policy['to_object'] ?? 'detach', [ 'detach', 'restrict' ], true );
 	}
 
 	/** @return array{id:string,field:string,message:string} */

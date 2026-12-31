@@ -52,6 +52,8 @@ final class FieldPostMetaBox {
 		'file'       => 'number',
 		'select'     => 'select',
 		'radio'      => 'radio',
+		'button_group' => 'radio',
+		'checkbox_list' => 'checkbox',
 		'group'      => 'group',
 		'repeater'   => 'repeater',
 	];
@@ -124,7 +126,7 @@ final class FieldPostMetaBox {
 				echo '<textarea class="large-text" rows="' . esc_attr( (string) max( 1, min( 100, (int) ( $field['settings']['rows'] ?? 4 ) ) ) ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( is_scalar( $value ) ? (string) $value : '' ) . '</textarea>';
 			} elseif ( $type === 'group' || $type === 'repeater' ) {
 				self::renderContainer( $type, $field, $id, $name, $value );
-			} elseif ( $type === 'select' || $type === 'radio' ) {
+			} elseif ( in_array( $type, [ 'select', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
 				self::renderChoices( $type, $field, $id, $name, $value );
 			} elseif ( self::INPUTS[ $type ] === 'checkbox' ) {
 				echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="0"><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( (bool) $value, true, false ) . '>';
@@ -298,8 +300,8 @@ JS
 					echo '<textarea class="large-text" rows="3" id="' . esc_attr( $subId ) . '" name="' . esc_attr( $subName ) . '">' . esc_textarea( is_scalar( $current ) ? (string) $current : '' ) . '</textarea>';
 				} elseif ( self::INPUTS[ $subType ] === 'checkbox' ) {
 					echo '<input type="hidden" name="' . esc_attr( $subName ) . '" value="0"><input type="checkbox" id="' . esc_attr( $subId ) . '" name="' . esc_attr( $subName ) . '" value="1"' . checked( (bool) $current, true, false ) . '>';
-				} elseif ( $subType === 'select' || $subType === 'radio' ) {
-					self::renderChoices( 'select', $sub, $subId, $subName, $current );
+				} elseif ( in_array( $subType, [ 'select', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
+					self::renderChoices( $subType, $sub, $subId, $subName, $current );
 				} else {
 					$shown = $subType === 'datetime' ? self::localDateTime( $current ) : ( is_scalar( $current ) ? (string) $current : '' );
 					echo '<input class="regular-text" type="' . esc_attr( self::INPUTS[ $subType ] ) . '" id="' . esc_attr( $subId ) . '" name="' . esc_attr( $subName ) . '" value="' . esc_attr( $shown ) . '">';
@@ -339,6 +341,17 @@ JS
 		$choices  = self::choices( $field );
 		$multiple = $type === 'select' && ( $field['settings']['multiple'] ?? false ) === true;
 		$selected = array_map( 'strval', is_array( $value ) ? $value : ( $value === null ? [] : [ $value ] ) );
+		if ( in_array( $type, [ 'checkbox_list', 'button_group' ], true ) ) {
+			$list = $type === 'checkbox_list';
+			$input = $list ? 'checkbox' : 'radio';
+			$control = esc_attr( $name . ( $list ? '[]' : '' ) );
+			echo '<fieldset id="' . esc_attr( $id ) . '"><input type="hidden" name="' . $control . '" value="">';
+			foreach ( $choices as $key => $label ) {
+				echo '<label' . ( $list ? '' : ' class="button"' ) . '><input type="' . esc_attr( $input ) . '" name="' . $control . '" value="' . esc_attr( (string) $key ) . '"' . checked( in_array( (string) $key, $selected, true ), true, false ) . '> ' . esc_html( $label ) . '</label>' . ( $list ? '<br>' : ' ' );
+			}
+			echo '</fieldset>';
+			return;
+		}
 		if ( $type === 'radio' ) {
 			echo '<fieldset id="' . esc_attr( $id ) . '">';
 			foreach ( $choices as $key => $label ) {
@@ -364,7 +377,7 @@ JS
 	 * @return array<int|string,string>
 	 */
 	public static function choices( array $field ): array {
-		$choices = $field['settings']['choices'] ?? [];
+		$choices = isset( $field['settings']['choice_provider'] ) ? FieldValueNormalizer::resolveChoices( $field ) : ( $field['settings']['choices'] ?? [] );
 		if ( ! is_array( $choices ) ) {
 			return [];
 		}
@@ -491,7 +504,10 @@ JS
 		if ( $type === 'group' || $type === 'repeater' ) {
 			return self::containerValue( $type, $raw, $field );
 		}
-		if ( $type === 'select' || $type === 'radio' ) {
+		if ( in_array( $type, [ 'select', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
+			if ( $type === 'checkbox_list' ) {
+				$field['settings']['multiple'] = true;
+			}
 			return self::choiceValue( $field, $raw );
 		}
 		$raw = is_scalar( $raw ) ? trim( (string) $raw ) : '';
@@ -568,7 +584,7 @@ JS
 	 * @param array<string,mixed> $field
 	 */
 	private static function choiceValue( array $field, mixed $raw ): mixed {
-		$declared = $field['settings']['choices'] ?? [];
+		$declared = isset( $field['settings']['choice_provider'] ) ? FieldValueNormalizer::resolveChoices( $field ) : ( $field['settings']['choices'] ?? [] );
 		$declared = is_array( $declared ) ? ( array_is_list( $declared ) ? $declared : array_keys( $declared ) ) : [];
 		$map      = [];
 		foreach ( $declared as $choice ) {

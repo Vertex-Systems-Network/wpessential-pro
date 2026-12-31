@@ -31,6 +31,8 @@ final class FieldAdminCatalogProjector {
 		'file',
 		'select',
 		'radio',
+		'checkbox_list',
+		'button_group',
 		'group',
 		'repeater',
 	];
