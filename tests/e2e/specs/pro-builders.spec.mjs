@@ -128,6 +128,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       const mode = root.locator('#wpessential-fields-storage-mode');
       if (evidenceDir && target) await mode.selectOption('native_'+target+'_meta');
       const extra = {
+        url: {allowed_schemes:'https'},
         textarea: {counter_mode:'words',counter_limit:'25',counter_label:'Summary words'},
         range: {min:'2',max:'20',step:'0.5'},
         date: {min_date:'2026-01-01',max_date:'2026-12-31',allowed_days:'1, 3, 5',excluded_dates:'2026-05-01'},
@@ -174,6 +175,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         }
         if (target) await expect(mode).toHaveValue('native_'+target+'_meta');
         const ids = {
+          url:['behavior.validation_url'],
           textarea:['market.counter_mode','market.counter_limit','market.counter_enforce','market.counter_label'],
           range:['option.range_min','option.range_max','option.range_step'],
           date:['option.date_min','option.date_max','option.advanced_date_excluded_dates','option.advanced_date_allowed_days'],
@@ -189,6 +191,18 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       }
       captureControls('fields-' + type, entered, await snapshot(root));
       expect(changed(entered, await snapshot(root), /fields-(id|revision|add-type|group-key)$/)).toEqual([]);
+      if (evidenceDir && type === 'date') {
+        await root.locator('details.wpessential-fields-row-settings').first().evaluate(node => { node.open = true; });
+        for (const name of ['min_date','max_date','allowed_days','excluded_dates']) await at(name).fill('');
+        await at('precision').selectOption('month');
+        await page.getByRole('button', { name: 'Save field group' }).click();
+        await expect(root.getByText(/Field Group (was )?(saved|created|updated)/i).first()).toBeVisible();
+        await openAdmin(page, 'wpessential-fields');
+        await clickFieldRowAction(page, key, 'Edit');
+        await expect(at('precision')).toHaveValue('month');
+        for (const name of ['min_date','max_date','allowed_days','excluded_dates']) await expect(at(name)).toHaveValue('');
+        writeFileSync(resolve(evidenceDir,'verified-precision.json'),JSON.stringify(['fields.option.advanced_date_mode']));
+      }
       if (process.env.WPE_SCHEMA_PAIR === '1' && type === types[0]) {
         const title = page.locator('#wpessential-fields-group-title');
         await verifyWorkspace(page, 'Local field title', true);
