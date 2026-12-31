@@ -346,6 +346,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
   const name = `E2E columns ${RUN}`;
   const root = page.locator('#wpessential-columns-root');
   let entered = {};
+  let originalId;
   await audit('admin-columns', 'create with every option set', async () => {
     await openAdmin(page, 'wpessential-admin-columns');
     await page.getByRole('button', { name: 'Add Column' }).click();
@@ -371,6 +372,8 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await openAdmin(page, 'wpessential-admin-columns');
     const row = page.locator('#wpessential-columns-saved-views tbody tr').filter({ hasText: name });
     await expect(row).toHaveCount(1); // The server-backed list loads after the page.
+    originalId=await row.getAttribute('data-wpe-view-id');
+    expect(originalId).toBeTruthy();
     await verifyListingSettings(page, 'wpessential-columns-saved-views', row, test.info());
     await row.hover(); // Shared CPT row actions become interactive on hover/focus.
     await row.locator('[data-wpe-open-view]').click();
@@ -418,7 +421,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
       await page.getByRole('button',{name:'Save Column Set'}).click();
       await expect(root.getByText(/Column Set saved as revision \d+/).first()).toBeVisible();
       await openAdmin(page,'wpessential-admin-columns');
-      const row=page.locator('#wpessential-columns-saved-views tbody tr').filter({hasText:name});
+      const row=page.locator('#wpessential-columns-saved-views tbody tr[data-wpe-view-id="'+originalId+'"]');
       await row.hover();
       await row.locator('[data-wpe-open-view]').click();
       await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
@@ -691,7 +694,13 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await setOption('opt-template_lock','insert');
   await setOption('opt-meta_box_provider','wordpress.disabled');
   await setOption('opt-automatic_labels','true');
-  await form.locator('[data-wpessential-cpt-editor-notes]').evaluate(node=>{if(!node.checked) node.click();});
+  // Keep evidence of the pinned Free regression separate from successful saves.
+  const notes = form.locator('[data-wpessential-cpt-editor-notes]');
+  await notes.evaluate(node=>{if(!node.checked) node.click();});
+  await page.locator('#wpessential-cpt-validate').click();
+  await expect(page.locator('#wpessential-cpt-validation')).toContainText('Unsupported CPT editor support "editor_notes"');
+  console.log('PINNED_FREE_LIMITATION editor_notes rejected during validation');
+  await form.locator('[data-wpessential-cpt-editor-notes]').evaluate(node=>{if(node.checked) node.click();});
   const support = ['Custom fields','Page attributes','Post formats'];
   for (const label of support) {
     const box = form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'));
@@ -712,7 +721,7 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await expect(form.locator('#wpessential-cpt-opt-meta_box_provider')).toHaveValue('wordpress.disabled');
   await expect(preview).toContainText('/audit-books/example/');
   await expect(form.locator('#wpessential-cpt-opt-automatic_labels')).toHaveValue('true');
-  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).toBeChecked();
+  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).not.toBeChecked();
   const reopened=await snapshot(form);
   expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
   for (const label of support) await expect(form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'))).toBeChecked();
@@ -722,8 +731,8 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   const resolved=JSON.parse(await args.textContent());
   expect(resolved.rewrite.slug).toBe('audit-books');
   expect(resolved.template_lock).toBe('insert');
-  expect(resolved.supports.editor.notes).toBe(true);
-  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.supports.feature_args','cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
+  expect(Object.values(resolved.supports)).toContain('editor');
+  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
   captureControls('cpt',entered,reopened);
   await openAdmin(page,builder.list);
   await page.locator('[data-wpe-cptui-import]').first().click();

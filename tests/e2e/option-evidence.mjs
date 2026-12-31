@@ -211,9 +211,9 @@ for (const row of rows) {
   const cptChecks = {
     'cpt.compat.import_cpt_ui':'Confirmed draft reloaded through WordPress and verified separately in an isolated repository',
     'cpt.soft.labels_autogenerate':'Automatic label generated and reset in the Free projector',
-    'cpt.soft.effective_args_preview':'Editor preview JSON matched the saved rewrite, block lock and editor notes',
+    'cpt.soft.effective_args_preview':'Editor preview JSON matched the saved rewrite, block lock and editor support',
     'cpt.soft.url_preview':'Plain and custom URLs checked in browser before and after reopening',
-    'cpt.supports.feature_args':'Registered feature schema projected to editor arguments'
+    'cpt.supports.feature_args':'Registered schema projected in PHP. Editor Notes failed in the pinned Free browser fixture.'
   };
   if(cptChecks[row.id]) row.execution=cptChecks[row.id];
   row.evidence = matches;

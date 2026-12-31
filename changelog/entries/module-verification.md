@@ -5,4 +5,6 @@
 - Columns. Choose a percentage, USD currency, progress, rating or relative-time preview and a text separator for JSON lists. Raw values and exports remain unchanged.
 - Fields. Show a word or Unicode character count with an optional label and enforce its limit on writes.
 
-- Reopen a CPT UI draft through WordPress, compare the effective argument preview with persisted editor notes and rewrite rules, and reopen all five column preview styles across successive saved revisions.
+- Reopen a CPT UI draft through WordPress, compare the effective argument preview with persisted editor support and rewrite rules, and reopen all five column preview styles across successive saved revisions.
+
+- Match the original view ID across revisions when another row has a similar title. Report the pinned Free editor notes failure separately from typed provider projection. Do not count this feature as a successful browser save.
