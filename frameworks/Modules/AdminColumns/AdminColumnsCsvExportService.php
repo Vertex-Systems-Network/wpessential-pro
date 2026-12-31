@@ -55,11 +55,19 @@ final readonly class AdminColumnsCsvExportService {
 	}
 
 	/**
-	 * Backward-compatible bounded all-matching export entrypoint.
-	 *
-	 * @param array<string,mixed> $controls
+	 * Create an isolated encoder for one export.
 	 */
+	private function formatted( mixed $format ): self {
+		return new self( $this->reads, $this->encoder->withFormat( $format ), $this->maxRows, $this->views, $this->scopePolicy );
+	}
+
+	/** @param array<string,mixed> $controls */
 	public function export( string $viewId, array $controls, ExecutionContext $context ): string {
+		if ( array_key_exists( 'csv_format', $controls ) ) {
+			$service = $this->formatted( $controls['csv_format'] );
+			unset( $controls['csv_format'] );
+			return $service->export( $viewId, $controls, $context );
+		}
 		$this->assertControls( $controls );
 		[$columns, $rows] = $this->collectAllMatching( $viewId, $controls, $context, null );
 
@@ -81,6 +89,11 @@ final readonly class AdminColumnsCsvExportService {
 		array $runtime,
 		ExecutionContext $context,
 	): string {
+		if ( array_key_exists( 'csv_format', $controls ) ) {
+			$service = $this->formatted( $controls['csv_format'] );
+			unset( $controls['csv_format'] );
+			return $service->exportScoped( $viewId, $expectedViewRevision, $scopeRequest, $controls, $runtime, $context );
+		}
 		if ( $expectedViewRevision < 1 ) {
 			throw new InvalidArgumentException( 'Admin Columns scoped export requires a positive expected View revision.' );
 		}

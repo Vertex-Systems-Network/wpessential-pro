@@ -32,22 +32,22 @@
   ],
   "columns.export.delimiter": [
     {
-      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportEncoderTest",
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportServiceTest",
       "tests": [
-        "testEncodesDeterministicRfc4180CsvInDeclaredColumnOrder"
+        "testFormatIsScopedToOneExportAndNeverSentToQuery"
       ],
-      "detail": "Comma-delimited RFC 4180 output; encoding/delimiter selection not implemented",
-      "scope": "bounded"
+      "detail": "Exact bytes for comma, semicolon and tab with UTF-8 and UTF-8 BOM. Invalid options rejected before querying.",
+      "scope": "execution"
     }
   ],
   "columns.export.encoding": [
     {
-      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportEncoderTest",
+      "test_class": "WPEssential\\Tests\\Unit\\Modules\\AdminColumns\\AdminColumnsCsvExportServiceTest",
       "tests": [
-        "testEncodesDeterministicRfc4180CsvInDeclaredColumnOrder"
+        "testFormatIsScopedToOneExportAndNeverSentToQuery"
       ],
-      "detail": "Comma-delimited RFC 4180 output; encoding/delimiter selection not implemented",
-      "scope": "bounded"
+      "detail": "Exact bytes for comma, semicolon and tab with UTF-8 and UTF-8 BOM. Invalid options rejected before querying.",
+      "scope": "execution"
     }
   ],
   "columns.export.privacy": [
