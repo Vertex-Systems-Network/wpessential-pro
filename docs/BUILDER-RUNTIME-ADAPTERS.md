@@ -7,3 +7,5 @@ Use the missing ID in the source box for repair in either direction. Site-local 
 Additional editors store IDs or plain text via existing Fields writes. List editors use one entry per line. Markup and code are not executed. Provider import is schema only. Review excluded properties and IDs before saving.
 
 Network scope is for user-to-user definitions owned and managed on the network main site by an actor with manage_network_users. Edge and revision rows use the network ID and site zero. Create a new definition for ownership changes after publication. Site-local post, comment and term IDs are never interpreted across sites. Existing tables support both keys. No site edges are moved automatically.
+
+Choose Comments and a parent post type to bind comment metadata on the WordPress comment edit screen. Saves require edit_comment, a valid screen nonce and an applicable published group. Existing term, user and post groups are unchanged.
