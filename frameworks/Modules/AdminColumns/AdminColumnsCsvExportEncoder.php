@@ -25,10 +25,26 @@ final class AdminColumnsCsvExportEncoder {
 		private int $maxRows = 1000,
 		private int $maxCellBytes = 32768,
 		private int $maxOutputBytes = 8388608,
+		private string $delimiter = ',',
+		private string $encoding = 'utf-8',
 	) {
+		if ( ! in_array( $delimiter, [ ',', ';', "\t" ], true ) || ! in_array( $encoding, [ 'utf-8', 'utf-8-bom' ], true ) ) {
+			throw new InvalidArgumentException( 'Unsupported CSV delimiter or encoding.' );
+		}
 		if ( $this->maxColumns < 1 || $this->maxRows < 1 || $this->maxCellBytes < 1 || $this->maxOutputBytes < 1 ) {
 			throw new InvalidArgumentException( 'CSV encoder budgets must be positive integers.' );
 		}
+	}
+
+	public function withFormat( mixed $format ): self {
+		if ( ! is_array( $format ) || array_diff( array_keys( $format ), [ 'delimiter', 'encoding' ] ) ) {
+			throw new InvalidArgumentException( 'Invalid CSV format options.' );
+		}
+		$format += [ 'delimiter' => $this->delimiter, 'encoding' => $this->encoding ];
+		if ( ! is_string( $format['delimiter'] ) || ! is_string( $format['encoding'] ) ) {
+			throw new InvalidArgumentException( 'Invalid CSV format type.' );
+		}
+		return new self( $this->maxColumns, $this->maxRows, $this->maxCellBytes, $this->maxOutputBytes, $format['delimiter'], $format['encoding'] );
 	}
 
 	/**
@@ -46,7 +62,7 @@ final class AdminColumnsCsvExportEncoder {
 			throw new LengthException( 'CSV row budget exceeded.' );
 		}
 
-		$output = $this->encodeRecord( array_column( $normalizedColumns, 'label' ) );
+		$output = ( $this->encoding === 'utf-8-bom' ? "\xEF\xBB\xBF" : '' ) . $this->encodeRecord( array_column( $normalizedColumns, 'label' ) );
 		$this->assertOutputBudget( $output );
 		$orderedKeys = array_column( $normalizedColumns, 'key' );
 
@@ -168,7 +184,7 @@ final class AdminColumnsCsvExportEncoder {
 			$cells,
 		);
 
-		return implode( ',', $encoded ) . "\r\n";
+		return implode( $this->delimiter, $encoded ) . "\r\n";
 	}
 
 	private function assertOutputBudget( string $output ): void {

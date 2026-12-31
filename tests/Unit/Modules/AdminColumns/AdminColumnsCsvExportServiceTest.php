@@ -190,6 +190,31 @@ final class AdminColumnsCsvExportServiceTest extends TestCase
         self::assertSame('post.type', $query->requests[0]['filters'][0]['field_ref']);
     }
 
+    public function testFormatIsScopedToOneExportAndNeverSentToQuery(): void
+    {
+        $query = new AdminColumnsCsvExportScopeQueryStub(1);
+        [$service, $viewId] = $this->service($query);
+        $scope = $this->scopeRequest('all_matching', [], ['id', 'title'], true, true);
+        foreach ([";", "\t", ","] as $delimiter) {
+            foreach (['utf-8-bom', 'utf-8'] as $encoding) {
+                $csv = $service->exportScoped($viewId, 1, $scope, ['csv_format' => compact('delimiter', 'encoding')], [], $this->context());
+                $prefix = $encoding === 'utf-8-bom' ? "\xEF\xBB\xBF" : '';
+                self::assertSame($prefix . "\"ID\"{$delimiter}\"Title\"\r\n\"1\"{$delimiter}\"Post 1\"\r\n", $csv);
+                self::assertArrayNotHasKey('csv_format', $query->requests[array_key_last($query->requests)]);
+            }
+        }
+        self::assertSame("\"ID\",\"Title\"\r\n\"1\",\"Post 1\"\r\n", $service->exportScoped($viewId, 1, $scope, [], [], $this->context()));
+        $before = count($query->requests);
+        foreach ([null, ['delimiter'=>"\n"], ['encoding'=>'invalid'], ['delimiter'=>[]], ['extra'=>1]] as $invalid) {
+            try {
+                $service->exportScoped($viewId, 1, $scope, ['csv_format'=>$invalid], [], $this->context());
+                self::fail('Invalid export format accepted');
+            } catch (InvalidArgumentException $error) {
+                self::assertCount($before, $query->requests);
+            }
+        }
+    }
+
     public function testAllMatchingAppliesFilterAndSortIndependently(): void
     {
         foreach ([false, true] as $respectFilters) {
