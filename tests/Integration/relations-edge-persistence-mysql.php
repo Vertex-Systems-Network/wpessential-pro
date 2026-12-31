@@ -278,6 +278,41 @@ relationEdgeExpect(($upgraded['payload']['unique_edge'] ?? null) === true, 'uniq
 relationEdgeExpect(($upgraded['revision'] ?? null) === 2, 'successful uniqueness transition must advance definition revision');
 relationEdgeExpect($gateway->revision($relationId) === 4, 'successful uniqueness transition must advance edge mutation revision under the same lock');
 
+$second = new PDO(
+    $dsn,
+    getenv('WPE_TEST_MYSQL_USER') ?: 'root',
+    getenv('WPE_TEST_MYSQL_PASSWORD') ?: 'root',
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false],
+);
+$second->exec('SET SESSION innodb_lock_wait_timeout = 1');
+$otherWriter = new WpdbRelationEdgeGateway(new RelationEdgePdoDatabaseAdapter($second), $scope, static fn (): string => $now);
+relationEdgeExpect($gateway->beginRelationMutation($relationId) === 4, 'first writer must own revision four');
+try {
+    relationEdgeExpect($gateway->deleteEdge($relationId, $duplicateId), 'stage a deletion before checking isolation');
+    relationEdgeExpect($otherWriter->countBySource($relationId, 31) === 1, 'uncommitted deletion must remain invisible to other readers');
+    $blocked = false;
+    try {
+        $otherWriter->beginRelationMutation($relationId);
+    } catch (PDOException $failure) {
+        if (($failure->errorInfo[1] ?? null) !== 1205) throw $failure;
+        $blocked = true;
+    }
+    relationEdgeExpect($blocked && !$second->inTransaction(), 'competing writer must time out and release its transaction');
+} finally {
+    $gateway->rollbackRelationMutation();
+}
+relationEdgeExpect($otherWriter->beginRelationMutation($relationId) === 4, 'writer must recover after lock release');
+relationEdgeExpect($otherWriter->deleteEdge($relationId, $duplicateId), 'stage a stale write');
+try {
+    $otherWriter->completeRelationMutation($relationId, 3);
+    throw new LogicException('stale revision was accepted');
+} catch (RuntimeException $failure) {
+    relationEdgeExpect(str_contains($failure->getMessage(), 'locked revision'), 'stale commit failed for unexpected reason');
+}
+relationEdgeExpect(!$second->inTransaction() && $gateway->revision($relationId) === 4, 'stale commit must roll back');
+relationEdgeExpect($gateway->countByTarget($relationId, 41) === 1 && $gateway->countBySource($relationId, 31) === 1, 'both directions must retain the original edge');
+echo "RELATION_WRITER_ISOLATION_PASS\n";
+
 $pdo->exec("DROP TABLE IF EXISTS `{$tables->state}`");
 $pdo->exec("DROP TABLE IF EXISTS `{$tables->edges}`");
 fwrite(STDOUT, "WPEssential Relations edge persistence integration PASS\n");
