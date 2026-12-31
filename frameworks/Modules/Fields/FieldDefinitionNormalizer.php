@@ -106,6 +106,13 @@ final class FieldDefinitionNormalizer {
 				$settings['mime_types'] = array_values( array_unique( $types ) );
 			}
 		}
+		if ( $type === 'phone' ) {
+			foreach ( [ 'phone_validate', 'phone_extension' ] as $phoneKey ) {
+				if ( array_key_exists( $phoneKey, $settings ) && ! is_bool( $settings[ $phoneKey ] ) ) {
+					throw new InvalidArgumentException( 'Invalid phone field flag.' );
+				}
+			}
+		}
 		if ( $type === 'text' ) {
 			foreach ( [ 'input_type' => [ 'text', 'search', 'tel' ], 'text_pattern' => [ 'digits', 'slug', 'letters' ] ] as $name => $allowed ) {
 				if ( isset( $settings[ $name ] ) && ! in_array( $settings[ $name ], $allowed, true ) ) {

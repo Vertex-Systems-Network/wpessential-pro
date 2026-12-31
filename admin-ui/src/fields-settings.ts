@@ -522,6 +522,10 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		}
 	};
 
+	if ( type === 'phone' ) {
+		bindTick( 'phone_validate', 'Validate telephone numbers', settings.phone_validate === true, setting( 'phone_validate' ) );
+		bindTick( 'phone_extension', 'Allow x or ext extensions during validation', settings.phone_extension === true, setting( 'phone_extension' ) );
+	}
 	bindTick( 'required', 'Required', settings.required === true, setting( 'required' ) );
 	bindTick( 'rest', 'Show in the REST API', field.show_in_rest === true, ( on ) => {
 		field.show_in_rest = on;

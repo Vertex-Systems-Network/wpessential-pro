@@ -30,6 +30,7 @@ final class RelationAdminController {
 		private readonly AbilityRegistry $abilities,
 		private readonly WordPressExecutionContextFactory $contexts,
 		private readonly RelationAdminPayloadMapper $mapper = new RelationAdminPayloadMapper(),
+		private readonly ?RelationEdgeMutationService $edges = null,
 	) {}
 
 	public function register(): void {
@@ -177,7 +178,7 @@ final class RelationAdminController {
 
 		try {
 			$operation = $this->requestString( INPUT_POST, 'operation' );
-			if ( ! in_array( $operation, [ 'connect', 'disconnect' ], true ) ) {
+			if ( ! in_array( $operation, [ 'connect', 'disconnect', 'bulk_connect', 'bulk_disconnect', 'bulk_replace' ], true ) ) {
 				throw new RuntimeException( 'Relation edge operation is not supported.' );
 			}
 			$relationDefinitionId = $this->requestString( INPUT_POST, 'relation_definition_id' );
@@ -185,6 +186,17 @@ final class RelationAdminController {
 				$this->requestString( INPUT_POST, 'from_object_id' ),
 				'Relation source object id',
 			);
+			if ( str_starts_with( $operation, 'bulk_' ) ) {
+				if ( $this->edges === null || ( $operation !== 'bulk_connect' && $this->requestString( INPUT_POST, 'confirm_batch' ) !== 'yes' ) ) {
+					throw new RuntimeException( 'Batch service unavailable or removal not confirmed.' );
+				}
+				$changed = $this->edges->batch(
+					$relationDefinitionId, $fromObjectId, $this->batchIds( 'target_ids' ), $operation,
+					$operation === 'bulk_replace' ? $this->batchIds( 'expected_ids' ) : [], $this->uiContext()
+				);
+				$this->redirect( 'saved', sprintf( __( 'Changed edges: %d', 'wpessential' ), $changed ) );
+				return;
+			}
 			$toObjectId           = $this->positiveInteger(
 				$this->requestString( INPUT_POST, 'to_object_id' ),
 				'Relation target object id',
@@ -296,7 +308,7 @@ final class RelationAdminController {
 	private function renderConnectionEditor( array $definitions ): void {
 		echo '<section aria-labelledby="wpessential-relations-edge-title">';
 		echo '<h2 id="wpessential-relations-edge-title">' . esc_html__( 'Manage connection', 'wpessential' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Connect or disconnect one source/target pair. Endpoint existence, resource authorization, cardinality and transactional integrity are rechecked server-side.', 'wpessential' ) . '</p>';
+		echo '<p>' . esc_html__( 'Use one target ID for a single change. Batch operations require unique edges and up to 100 comma-separated target IDs. For replacement, supply the complete current set too. Endpoint existence, resource authorization, cardinality and transactional integrity are rechecked server-side.', 'wpessential' ) . '</p>';
 		if ( $definitions === [] ) {
 			echo '<p><em>' . esc_html__( 'Create a relation definition first.', 'wpessential' ) . '</em></p></section>';
 			return;
@@ -321,7 +333,7 @@ final class RelationAdminController {
 		}
 		echo '</select></td></tr>';
 		$this->numberRow( 'from_object_id', __( 'Source object ID', 'wpessential' ), null, 1 );
-		$this->numberRow( 'to_object_id', __( 'Target object ID', 'wpessential' ), null, 1 );
+		$this->numberRow( 'to_object_id', __( 'Target object ID (single operation)', 'wpessential' ), null, 1, true );
 		$this->selectRow(
 			'operation',
 			__( 'Operation', 'wpessential' ),
@@ -329,8 +341,13 @@ final class RelationAdminController {
 			[
 				'connect'    => __( 'Connect', 'wpessential' ),
 				'disconnect' => __( 'Disconnect', 'wpessential' ),
+				'bulk_connect' => __( 'Connect listed targets', 'wpessential' ),
+				'bulk_disconnect' => __( 'Disconnect listed targets', 'wpessential' ),
+				'bulk_replace' => __( 'Replace target set', 'wpessential' ),
 			]
 		);
+		echo '<tr><th><label for="wpe-targets">' . esc_html__( 'Batch target IDs', 'wpessential' ) . '</label></th><td><input id="wpe-targets" name="target_ids" class="regular-text"></td></tr>';
+		echo '<tr><th><label for="wpe-expected">' . esc_html__( 'Current IDs for replacement', 'wpessential' ) . '</label></th><td><input id="wpe-expected" name="expected_ids" class="regular-text"><p><label><input type="checkbox" name="confirm_batch" value="yes"> ' . esc_html__( 'Confirm removal or replacement of connections', 'wpessential' ) . '</label></p></td></tr>';
 		echo '</tbody></table><p class="submit"><button type="submit" class="button">' . esc_html__( 'Apply connection change', 'wpessential' ) . '</button></p>';
 		echo '</form></section>';
 	}
@@ -562,8 +579,20 @@ final class RelationAdminController {
 		return function_exists( 'sanitize_text_field' ) ? sanitize_text_field( $value ) : trim( strip_tags( $value ) );
 	}
 
+	/** @return list<int> */
+	private function batchIds( string $key ): array {
+		$raw = $this->requestString( INPUT_POST, $key );
+		if ( $raw === '' ) {
+			return [];
+		}
+		if ( strlen( $raw ) > 2200 ) {
+			throw new RuntimeException( 'Target list too long.' );
+		}
+		return array_map( fn ( string $value ): int => $this->positiveInteger( trim( $value ), 'Target ID' ), explode( ',', $raw ) );
+	}
+
 	private function positiveInteger( string $value, string $label ): int {
-		if ( preg_match( '/^[1-9]\d*$/', $value ) !== 1 ) {
+		if ( preg_match( '/^[1-9]\d*$/', $value ) !== 1 || (string) (int) $value !== $value ) {
 			throw new RuntimeException( $label . ' must be a positive integer.' );
 		}
 		return (int) $value;

@@ -107,10 +107,19 @@ final readonly class RolesAdmin {
 			echo '<option value="' . esc_attr( $name ) . '"' . selected( $key, $name, false ) . '>' . esc_html( $name ) . '</option>';
 		}
 		echo '</select></label> <button class="button button-primary">' . esc_html__( 'Inspect impact', 'wpessential' ) . '</button></form>';
+		$filter = isset( $_GET['wpe_grant_filter'] ) && is_string( $_GET['wpe_grant_filter'] ) ? sanitize_key( wp_unslash( $_GET['wpe_grant_filter'] ) ) : '';
+		echo '<form method="get"><input type="hidden" name="page" value="' . esc_attr( self::PAGE ) . '"><input type="hidden" name="wpe_cap" value="' . esc_attr( $key ) . '"><label>' . esc_html__( 'Explicit setting', 'wpessential' ) . ' <select name="wpe_grant_filter">';
+		foreach ( [ '' => 'All', 'allow' => 'Allow', 'deny' => 'Deny', 'absent' => 'Absent' ] as $code => $name ) {
+			echo '<option value="' . esc_attr( $code ) . '"' . selected( $filter, $code, false ) . '>' . esc_html( $name ) . '</option>';
+		}
+		echo '</select></label> <button class="button">' . esc_html__( 'Filter roles', 'wpessential' ) . '</button></form>';
 		$impact = $read->capabilityImpact( $key, $context );
 		echo '<h2>' . esc_html( $key ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'wpessential' ) . '</th><th>' . esc_html__( 'Explicit setting', 'wpessential' ) . '</th><th>' . esc_html__( 'Change for all users of this role', 'wpessential' ) . '</th></tr></thead><tbody>';
 		foreach ( $catalog['roles'] as $role ) {
 			$value = $role['capabilities'][ $key ] ?? null;
+			if ( in_array( $filter, [ 'absent', 'allow', 'deny' ], true ) && $filter !== ( $value === null ? 'absent' : ( $value ? 'allow' : 'deny' ) ) ) {
+				continue;
+			}
 			$label = $value === null ? __( 'Absent', 'wpessential' ) : ( $value ? __( 'Allow', 'wpessential' ) : __( 'Deny', 'wpessential' ) );
 			echo '<tr><th scope="row">' . esc_html( $role['name'] ) . '</th><td>' . esc_html( $label ) . '</td><td>';
 			$slug = $role['key'];
