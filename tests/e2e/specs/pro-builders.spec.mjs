@@ -816,6 +816,8 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   const settings = root.locator('details.wpessential-fields-row-settings').nth(2);
   await settings.evaluate(node => { node.open = true; });
   const rules = settings.locator('.wpessential-fields-conditions');
+  await rules.locator('[id$="-enabled"]').uncheck();
+  await rules.locator('[id$="-action"]').selectOption('hide');
   for (const [index,expected] of ['north','south'].entries()) {
     await rules.getByRole('button',{name:index ? 'Or' : 'Add condition',exact:true}).click();
     const id = '#wpessential-fields-2-conditions-' + index + '-0-';
@@ -823,6 +825,7 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
     await rules.locator(id+'operator').selectOption('contains');
     await rules.locator(id+'value').fill(expected);
   }
+  await rules.locator('[id$="-match"]').selectOption('all');
   await page.getByRole('button',{name:'Save field group'}).click();
   await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
   await openAdmin(page,'wpessential-fields');
@@ -859,9 +862,12 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
     await expect(control(2,key+'operator')).toHaveValue('contains');
     await expect(control(2,key+'value')).toHaveValue(expected);
   }
+  await expect(control(2,'conditions-enabled')).not.toBeChecked();
+  await expect(control(2,'conditions-action')).toHaveValue('hide');
+  await expect(control(2,'conditions-match')).toHaveValue('all');
   writeFileSync(resolve(evidenceDir,'advanced-verified.json'),JSON.stringify([
     'fields.option.number_step','fields.option.textarea_rows',
-    ...['groups','field','operator','value'].map(key=>'fields.behavior.conditional_'+key)
+    ...['enabled','action','match','groups','field','operator','value'].map(key=>'fields.behavior.conditional_'+key)
   ]));
   await expect(control(2,'trim')).not.toBeChecked();
   await expect(control(3,'multiple')).toBeChecked();

@@ -130,6 +130,16 @@ $reject(fn()=>$values->normalize($chars,"A🙂B"));
 $reject(fn()=>$build('text',['counter_mode'=>'words','counter_enforce'=>true]));
 echo "FIELD_LIMITS_PASS\n";
 
+$rules = [[['field'=>'city','operator'=>'==','value'=>'Lahore']],[['field'=>'size','operator'=>'>','value'=>'3']]];
+foreach (['show','hide'] as $action) foreach (['all','any'] as $match) foreach ([false,true] as $enabled) {
+    $settings=$build('text',['conditional_logic'=>$rules,'conditional_enabled'=>$enabled,'conditional_action'=>$action,'conditional_match'=>$match])['settings'];
+    foreach ([false,true] as $a) foreach ([false,true] as $b) {
+        $matched=$match==='all'?($a&&$b):($a||$b);
+        $actual=\WPEssential\Modules\Fields\FieldConditionalLogic::fieldVisible($settings,['city'=>$a?'Lahore':'Karachi','size'=>$b?'4':'2']);
+        if ($actual!==(!$enabled||($action==='hide'?!$matched:$matched))) throw new RuntimeException('Visibility mismatch');
+    }
+}
+foreach (['conditional_enabled'=>'true','conditional_action'=>'remove','conditional_match'=>'some'] as $key=>$bad) $reject(fn()=>$build('text',[$key=>$bad]));
 $index = [];
 foreach (["cpt","fields","columns","relations"] as $name) {
     $contract = $reader->read($name);

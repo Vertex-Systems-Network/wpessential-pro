@@ -226,7 +226,7 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 			}
 			foreach ( $fields as $uuid => $raw ) {
 				$field = $byUuid[ $uuid ] ?? null;
-				if ( $field === null || ! FieldConditionalLogic::visible( (array) ( $field['settings']['conditional_logic'] ?? [] ), $values ) ) {
+				if ( $field === null || ! FieldConditionalLogic::fieldVisible( (array) ( $field['settings'] ?? [] ), $values ) ) {
 					continue;
 				}
 				try {

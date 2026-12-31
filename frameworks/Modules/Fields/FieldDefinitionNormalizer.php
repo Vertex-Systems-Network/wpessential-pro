@@ -194,6 +194,14 @@ final class FieldDefinitionNormalizer {
 			}
 		}
 
+		if ( array_key_exists( 'conditional_enabled', $settings ) && ! is_bool( $settings['conditional_enabled'] ) ) {
+			throw new InvalidArgumentException( 'Conditional visibility requires a boolean switch.' );
+		}
+		foreach ( [ 'conditional_action' => [ 'show', 'hide' ], 'conditional_match' => [ 'any', 'all' ] ] as $keyName => $choices ) {
+			if ( array_key_exists( $keyName, $settings ) && ! in_array( $settings[ $keyName ], $choices, true ) ) {
+				throw new InvalidArgumentException( 'Invalid conditional visibility option.' );
+			}
+		}
 		if ( array_key_exists( 'conditional_logic', $settings ) ) {
 			$settings['conditional_logic'] = FieldConditionalLogic::normalize( $settings['conditional_logic'] );
 			if ( $settings['conditional_logic'] === [] ) {
