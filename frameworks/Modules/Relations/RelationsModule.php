@@ -97,7 +97,7 @@ final class RelationsModule implements ModuleInterface {
 				new RelationQueryConsumer(
 					$definitions,
 					$normalizer,
-					new RelationQueryReadGateway( $database, $scope ),
+					new RelationQueryReadGateway( $database, $scope, new RelationOwnership( $definitions, $scope ) ),
 					$scope,
 				),
 			);
@@ -129,7 +129,7 @@ final class RelationsModule implements ModuleInterface {
 				RelationDefinitionAbilityHandler::SAVE,
 			),
 			'status-definition'   => new RelationDefinitionAbilityHandler(
-				$definitions,
+				$definitionWrites,
 				$normalizer,
 				$validation,
 				RelationDefinitionAbilityHandler::STATUS,
@@ -255,7 +255,7 @@ final class RelationsModule implements ModuleInterface {
 		$services->set( 'module.relations.edge-scope', $scope );
 		$services->set(
 			'module.relations.edge-gateway',
-			new WpdbRelationEdgeGateway( $database, $scope ),
+			new WpdbRelationEdgeGateway( $database, $scope, ownership: new RelationOwnership( $services->get( 'platform.definitions' ), $scope ) ),
 		);
 	}
 

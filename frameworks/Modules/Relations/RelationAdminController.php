@@ -283,14 +283,14 @@ final class RelationAdminController {
 			'restrict' => __( 'Restrict', 'wpessential' ),
 			'cascade_provider' => __( 'Provider cascade', 'wpessential' ),
 		];
-		echo '<tr><td colspan="2">' . esc_html__( 'Detach supports site endpoints with zero minimums. Restrict requires posts or media. Cascade requires a registered provider. Network scope remains draft only. REST exposure never grants access without the required permissions.', 'wpessential' ) . '</td></tr>';
+		echo '<tr><td colspan="2">' . esc_html__( 'Detach supports site endpoints with zero minimums. Restrict requires posts or media. Cascade requires a registered provider. Network scope requires user pairs on the main site. REST exposure never grants access without the required permissions.', 'wpessential' ) . '</td></tr>';
 		$this->selectRow( 'delete_from', __( 'Source object deletion', 'wpessential' ), (string) ( $deletion['from_object'] ?? '' ), $choices );
 		$this->selectRow( 'delete_to', __( 'Target object deletion', 'wpessential' ), (string) ( $deletion['to_object'] ?? '' ), $choices );
 		$this->selectRow( 'rest_read', __( 'REST exposure', 'wpessential' ), isset( $payload['rest_policy'] ) ? ( $payload['rest_policy']['expose'] ? 'allow' : 'deny' ) : '', [
 			'' => __( 'Default policy', 'wpessential' ), 'deny' => __( 'Hidden', 'wpessential' ), 'allow' => __( 'Exposed', 'wpessential' ),
 		] );
 		$this->selectRow( 'scope', __( 'Relation scope', 'wpessential' ), (string) ( $payload['multisite_scope'] ?? '' ), [
-			'' => __( 'Default scope', 'wpessential' ), 'site' => __( 'Site', 'wpessential' ), 'network' => __( 'Network (draft only)', 'wpessential' ),
+			'' => __( 'Default scope', 'wpessential' ), 'site' => __( 'Site', 'wpessential' ), 'network' => __( 'Network (user pairs on the main site)', 'wpessential' ),
 		] );
 		$this->selectRow(
 			'status',

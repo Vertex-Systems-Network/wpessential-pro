@@ -115,11 +115,11 @@ final readonly class RelationRuntimePolicySupport {
 			);
 		}
 
-		if ( ( $payload['multisite_scope'] ?? 'site' ) !== 'site' ) {
+		if ( ( $payload['multisite_scope'] ?? 'site' ) !== 'site' && ! ( RelationOwnership::eligible( $payload ) && RelationOwnership::authorized() ) ) {
 			$issues[] = $this->issue(
 				'relation.runtime.multisite_scope.unsupported',
 				'multisite_scope',
-				'Network-scoped Relation definitions require a certified network-scope definition and Data Source contract.',
+				'Network scope requires user endpoints and network user authority on the main site.',
 			);
 		}
 
