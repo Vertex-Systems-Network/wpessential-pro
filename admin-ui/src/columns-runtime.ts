@@ -1971,6 +1971,10 @@ function wirePreview(
 	let inFlight = false;
 	let writeInFlight = false;
 	let bulkValueControl: HTMLInputElement | HTMLSelectElement | null = null;
+	const bulkRows = new Map< number, Record< string, string | null > >();
+	const bulkMode = document.createElement( 'select' );
+	bulkMode.setAttribute( 'aria-label', 'Bulk numeric operation' );
+	bulkMode.append( new Option( 'Set value', 'set' ), new Option( 'Add to preview values', 'add' ), new Option( 'Subtract from preview values', 'subtract' ) );
 	const selectedPostIds = new Set< number >();
 	const bulkTargets = new Map< string, BulkTarget >();
 
@@ -2020,6 +2024,8 @@ function wirePreview(
 			'aria-label',
 			`New ${ target.column.label } value for selected rows`
 		);
+		bulkMode.value = 'set';
+		if ( target.source.format === 'number' ) bulkValueHost.append( bulkMode );
 		bulkValueHost.append( control );
 		bulkValueControl = control;
 		syncBulkApply();
@@ -2076,6 +2082,7 @@ function wirePreview(
 		head.replaceChildren();
 		body.replaceChildren();
 		selectedPostIds.clear();
+		bulkRows.clear();
 		bulkTargets.clear();
 		bulkColumn.replaceChildren( new Option( 'Choose Fields column', '' ) );
 		bulkColumn.disabled = false;
@@ -2096,6 +2103,7 @@ function wirePreview(
 		head.replaceChildren();
 		body.replaceChildren();
 		selectedPostIds.clear();
+		bulkRows.clear();
 		bulkTargets.clear();
 		bulkColumn.replaceChildren( new Option( 'Choose Fields column', '' ) );
 		bulkValueHost.replaceChildren();
@@ -2209,6 +2217,7 @@ function wirePreview(
 				? rowPostIds[ rowIndex ] ?? null
 				: null;
 			if ( postId !== null && bulkTargets.size > 0 ) {
+				bulkRows.set( postId, row );
 				const selectionCell = document.createElement( 'td' );
 				const checkbox = document.createElement( 'input' );
 				checkbox.type = 'checkbox';
@@ -2519,6 +2528,20 @@ function wirePreview(
 			return;
 		}
 
+		const changes = new Map< number, number >();
+		if ( target.source.format === 'number' && bulkMode.value !== 'set' ) {
+			const delta = Number( parsedValue.value ) * ( bulkMode.value === 'subtract' ? -1 : 1 );
+			for ( const id of selectedIds ) {
+				const raw = bulkRows.get( id )?.[ target.column.key ];
+				const next = Number( raw ) + delta;
+				if ( ! raw?.trim() || ! Number.isFinite( next ) || Math.abs( next ) > Number.MAX_SAFE_INTEGER ) {
+					previewStatus.textContent = 'Refresh the preview and select only populated numeric cells within the safe range.';
+					return;
+				}
+				changes.set( id, next );
+			}
+			if ( ! window.confirm( 'Apply these values based on the last preview? Later changes may be overwritten.\n' + Array.from( changes, ( [ id, value ] ) => '#' + id + ' → ' + value ).join( '\n' ) ) ) return;
+		}
 		const expectedViewId = session.definitionId;
 		const expectedViewRevision = session.revision;
 		let attempted = 0;
@@ -2558,7 +2581,7 @@ function wirePreview(
 							post_id: postId,
 							expected_group_revision:
 								target.metadata.groupRevision,
-							value: parsedValue.value,
+							value: changes.get( postId ) ?? parsedValue.value,
 						}
 					);
 					if (

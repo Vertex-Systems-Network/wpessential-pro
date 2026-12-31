@@ -20,6 +20,8 @@ final class FieldAdminCatalogProjector {
 		'time',
 		'datetime',
 		'email',
+		'phone',
+		'switcher',
 		'url',
 		'color',
 		'range',

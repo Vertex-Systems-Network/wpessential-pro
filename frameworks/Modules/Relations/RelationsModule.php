@@ -206,7 +206,8 @@ final class RelationsModule implements ModuleInterface {
 			throw new LogicException( 'Relations admin requires shared Ability and execution-context services.' );
 		}
 
-		$admin = new RelationAdminController( $abilities, $contexts );
+		$edges = $services->has( 'module.relations.edge-mutations' ) ? $services->get( 'module.relations.edge-mutations' ) : null;
+		$admin = new RelationAdminController( $abilities, $contexts, edges: $edges instanceof RelationEdgeMutationService ? $edges : null );
 		$services->set( 'module.relations.admin', $admin );
 		$admin->register();
 	}

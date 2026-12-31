@@ -95,6 +95,16 @@ final class FieldValueNormalizer {
 		$settings = $field['settings'];
 		$trim     = $this->boolSetting( $settings, 'trim', in_array( $field['type'], [ 'text', 'email', 'url' ], true ) );
 		$value    = $trim ? trim( $value ) : $value;
+		if ( $field['type'] === 'phone' && ( $settings['phone_validate'] ?? false ) && $value !== '' ) {
+			$number = trim( $value );
+			if ( $settings['phone_extension'] ?? false ) {
+				$number = (string) preg_replace( '/\s*(?:ext\.?|x)\s*[0-9]{1,8}$/iD', '', $number );
+			}
+			$number = str_replace( [ ' ', '-', '(', ')', '.' ], '', $number );
+			if ( ! preg_match( '/^\+?[0-9]{3,15}$/D', $number ) ) {
+				throw new InvalidArgumentException( 'Enter a valid phone number.' );
+			}
+		}
 		if ( ( $settings['counter_enforce'] ?? false ) === true ) {
 			$pattern = ( $settings['counter_mode'] ?? '' ) === 'words' ? '/\S+/u' : '/./us';
 			$count = preg_match_all( $pattern, str_replace( [ "\r\n", "\r" ], "\n", $value ) );

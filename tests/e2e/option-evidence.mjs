@@ -27,6 +27,10 @@ foreach (["number","range","angle"] as $type) {
 }
 $reject(fn()=>$build("angle",["min"=>3,"max"=>2]));
 $reject(fn()=>$values->normalize($build("angle",[]),"1e500"));
+$phone=$build('phone',['phone_validate'=>true,'phone_extension'=>true]);
+$values->normalize($phone,'+92 300 1234567 ext 123');
+$reject(fn()=>$values->normalize($phone,'hello'));
+$reject(fn()=>$values->normalize($build('phone',['phone_validate'=>true]),'12345 x23'));
 $dates = $build("date",["min_date"=>"2024-02-29","max_date"=>"2024-03-02"]);
 foreach (["2024-02-29","2024-03-02"] as $good) $values->normalize($dates,$good);
 foreach (["2024-02-28","2024-03-03"] as $bad) $reject(fn() => $values->normalize($dates,$bad));
@@ -362,4 +366,4 @@ assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
 console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
 for (const key of ['relations','columns','columns-verified','cpt','provider-previews','provider-roundtrip','fields-text']) assert.ok(controls[key]?.length, 'Missing runtime capture '+key);
-assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,19);
+assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,21);

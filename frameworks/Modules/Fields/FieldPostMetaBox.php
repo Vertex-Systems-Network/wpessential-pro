@@ -40,6 +40,8 @@ final class FieldPostMetaBox {
 		'time'     => 'time',
 		'datetime' => 'datetime-local',
 		'email'      => 'email',
+		'phone'      => 'tel',
+		'switcher'   => 'checkbox',
 		'url'        => 'url',
 		'color'      => 'color',
 		'range'      => 'number',
@@ -493,7 +495,7 @@ JS
 			return self::choiceValue( $field, $raw );
 		}
 		$raw = is_scalar( $raw ) ? trim( (string) $raw ) : '';
-		if ( $type === 'checkbox' || $type === 'true_false' ) {
+		if ( $type === 'checkbox' || $type === 'true_false' || $type === 'switcher' ) {
 			return $raw === '1';
 		}
 		if ( $raw === '' ) {

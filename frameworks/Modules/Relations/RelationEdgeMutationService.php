@@ -39,6 +39,87 @@ final readonly class RelationEdgeMutationService {
 		$this->clock = $clock ?? static fn (): string => gmdate( 'Y-m-d H:i:s' ) . '.000000';
 	}
 
+	/**
+	 * @param list<int> $targets
+	 * @param list<int> $expected
+	 */
+	public function batch( string $id, int $source, array $targets, string $operation, array $expected, ExecutionContext $context ): int {
+		if ( ! in_array( $operation, [ 'bulk_connect', 'bulk_disconnect', 'bulk_replace' ], true ) || $targets === [] || $source < 1 ) {
+			throw new RuntimeException( 'Invalid batch request.' );
+		}
+		foreach ( [ $targets, $expected ] as $ids ) {
+			if ( ! array_is_list( $ids ) || count( $ids ) > 100 ) {
+				throw new RuntimeException( 'Use at most 100 target IDs.' );
+			}
+			foreach ( $ids as $target ) {
+				if ( ! is_int( $target ) || $target < 1 ) {
+					throw new RuntimeException( 'Positive target IDs are required.' );
+				}
+			}
+			if ( count( array_unique( $ids ) ) !== count( $ids ) ) {
+				throw new RuntimeException( 'Duplicate target IDs are not allowed.' );
+			}
+		}
+		$payload = $this->mutationPayload( $id );
+		$this->assertObjectAccess( $payload, $source, $targets[0], $context );
+		$revision = $this->gateway->beginRelationMutation( $id );
+		try {
+			$payload = $this->mutationPayload( $id );
+			if ( ! $this->uniqueEdgePolicy( $payload ) ) {
+				throw new RuntimeException( 'Batch operations require unique edges.' );
+			}
+			foreach ( array_unique( array_merge( $targets, $expected ) ) as $target ) {
+				$this->assertObjectAccess( $payload, $source, $target, $context );
+			}
+			$count = $this->gateway->countBySource( $id, $source );
+			if ( $count > 100 ) {
+				throw new RuntimeException( 'Batch editing supports up to 100 existing edges per source.' );
+			}
+			$current = [];
+			foreach ( $this->gateway->bySource( $id, $source ) as $edge ) {
+				$current[ $edge->toObjectId ] = $edge->edgeId;
+			}
+			if ( count( $current ) !== $count ) {
+				throw new RuntimeException( 'Inconsistent edge inventory.' );
+			}
+			$old = array_keys( $current );
+			if ( $operation === 'bulk_replace' && ( array_diff( $expected, $old ) || array_diff( $old, $expected ) ) ) {
+				throw new RuntimeException( 'Current target IDs do not match. Review the source before replacing.' );
+			}
+			$remove = match ( $operation ) {
+				'bulk_replace' => array_diff( $old, $targets ),
+				'bulk_disconnect' => array_intersect( $old, $targets ),
+				default => [],
+			};
+			$add = $operation === 'bulk_disconnect' ? [] : array_diff( $targets, $old );
+			$size = $count - count( $remove ) + count( $add );
+			$bounds = $payload['bounds'];
+			if ( $size > 100 || ( $remove && $size < $bounds['from_min'] ) || ( $bounds['from_max'] !== null && $size > $bounds['from_max'] ) ) {
+				throw new RuntimeException( 'Result exceeds source bounds or the batch limit.' );
+			}
+			if ( ! $remove && ! $add ) {
+				$this->gateway->rollbackRelationMutation();
+				return 0;
+			}
+			foreach ( $remove as $target ) {
+				$this->assertMinimumAfterRemoval( $id, $target, $bounds['to_min'], 'target' );
+				if ( ! $this->gateway->deleteEdge( $id, $current[ $target ] ) ) {
+					throw new RuntimeException( 'Could not remove the selected edge.' );
+				}
+			}
+			foreach ( $add as $target ) {
+				$this->assertMaximum( $id, $target, $bounds['to_max'], 'target' );
+				$now = $this->now();
+				$this->gateway->insertEdge( new RelationEdge( $this->edgeUuid(), $id, $source, $target, $now, $now ) );
+			}
+			$this->gateway->completeRelationMutation( $id, $revision );
+			return count( $add ) + count( $remove );
+		} catch ( Throwable $error ) {
+			$this->gateway->rollbackRelationMutation();
+			throw $error;
+		}
+	}
+
 	/** @return array{changed:bool,relation_definition_id:string,edge_id:?string,from_object_id:int,to_object_id:int,revision:int} */
 	public function connect(
 		string $relationDefinitionId,
