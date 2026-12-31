@@ -26,6 +26,13 @@ final class RelationDefinitionValidationServiceTest extends TestCase
         self::assertFalse($validate($payload)['valid']);
     }
 
+    public function testDetachSupportsPostAndUserEndpoints(): void
+    {
+        $payload = $this->payload();
+        $payload['deletion_policy'] = ['from_object' => 'detach', 'to_object' => 'detach'];
+        self::assertTrue($this->service()->validate(['payload' => $payload, 'status' => 'published'])['valid']);
+    }
+
     public function testPublishedRegisteredNativeEndpointsAreAccepted(): void
     {
         $service = $this->service();
@@ -109,7 +116,7 @@ final class RelationDefinitionValidationServiceTest extends TestCase
         $payload['deletion_policy'] = [
             'delete_edges' => true,
             'from_object' => 'detach',
-            'to_object' => 'detach',
+            'to_object' => 'restrict',
         ];
         $payload['permissions_policy'] = ['connect' => 'edit_posts'];
         $payload['rest_policy'] = ['expose' => true, 'namespace' => 'wpessential/v1'];

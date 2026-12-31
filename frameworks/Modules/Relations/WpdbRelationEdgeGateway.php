@@ -27,9 +27,14 @@ final class WpdbRelationEdgeGateway {
 		private readonly DatabaseAdapterInterface $database,
 		private readonly RelationEdgeScope $scope,
 		?Closure $clock = null,
+		private readonly ?RelationOwnership $ownership = null,
 	) {
 		$this->tables = new RelationEdgeTableNames( $database );
 		$this->clock  = $clock ?? static fn (): string => gmdate( 'Y-m-d H:i:s' ) . '.000000';
+	}
+
+	public function storageSite( string $relationDefinitionId ): int {
+		return $this->ownership?->site( $relationDefinitionId ) ?? $this->scope->siteId;
 	}
 
 	public function beginRelationMutation( string $relationDefinitionId ): int {
@@ -49,7 +54,7 @@ final class WpdbRelationEdgeGateway {
                  VALUES (%d, %d, %s, 0, %s)
                  ON DUPLICATE KEY UPDATE relation_definition_id = VALUES(relation_definition_id)",
 				$this->scope->networkId,
-				$this->scope->siteId,
+				$this->storageSite( $relationDefinitionId ),
 				$relationDefinitionId,
 				$now,
 			);
@@ -63,7 +68,7 @@ final class WpdbRelationEdgeGateway {
                  WHERE network_id = %d AND site_id = %d AND relation_definition_id = %s
                  FOR UPDATE",
 				$this->scope->networkId,
-				$this->scope->siteId,
+				$this->storageSite( $relationDefinitionId ),
 				$relationDefinitionId,
 			);
 			$revision    = $this->revisionFromRow( $this->database->getRow( $selectState ) );
@@ -84,7 +89,7 @@ final class WpdbRelationEdgeGateway {
 				$this->tables->edges,
 				[
 					'network_id'             => $this->scope->networkId,
-					'site_id'                => $this->scope->siteId,
+					'site_id'                => $this->storageSite( $edge->relationDefinitionId ),
 					'edge_id'                => $edge->edgeId,
 					'relation_definition_id' => $edge->relationDefinitionId,
 					'from_object_id'         => $edge->fromObjectId,
@@ -111,7 +116,7 @@ final class WpdbRelationEdgeGateway {
                  WHERE network_id = %d AND site_id = %d
                    AND relation_definition_id = %s AND edge_id = %s",
 				$this->scope->networkId,
-				$this->scope->siteId,
+				$this->storageSite( $relationDefinitionId ),
 				$relationDefinitionId,
 				$edgeId,
 			);
@@ -138,7 +143,7 @@ final class WpdbRelationEdgeGateway {
                    AND relation_definition_id = %s
                    AND from_object_id = %d AND to_object_id = %d",
 				$this->scope->networkId,
-				$this->scope->siteId,
+				$this->storageSite( $relationDefinitionId ),
 				$relationDefinitionId,
 				$fromObjectId,
 				$toObjectId,
@@ -174,7 +179,7 @@ final class WpdbRelationEdgeGateway {
 				$nextRevision,
 				$this->now(),
 				$this->scope->networkId,
-				$this->scope->siteId,
+				$this->storageSite( $relationDefinitionId ),
 				$relationDefinitionId,
 				$expectedRevision,
 			);
@@ -231,7 +236,7 @@ final class WpdbRelationEdgeGateway {
              ORDER BY created_at ASC, edge_id ASC
              LIMIT 1",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->storageSite( $relationDefinitionId ),
 			$relationDefinitionId,
 			$fromObjectId,
 			$toObjectId,
@@ -252,6 +257,18 @@ final class WpdbRelationEdgeGateway {
 			$this->assertUuid( $id, 'Relation definition id' );
 		}
 		$ids = array_values( array_unique( $relationDefinitionIds ) );
+		if ( $this->ownership !== null ) {
+			$groups = [];
+			foreach ( $ids as $id ) {
+				$groups[ $this->storageSite( $id ) ][] = $id;
+			}
+			$result = array_fill_keys( $ids, 0 );
+			foreach ( $groups as $site => $members ) {
+				$reader = new self( $this->database, new RelationEdgeScope( $this->scope->networkId, $site ) );
+				$result = array_replace( $result, $reader->countsForRelations( $members ) );
+			}
+			return $result;
+		}
 		$counts = array_fill_keys( $ids, 0 );
 		foreach ( array_chunk( $ids, 250 ) as $chunk ) {
 			$placeholders = implode( ', ', array_fill( 0, count( $chunk ), '%s' ) );
@@ -283,7 +300,7 @@ final class WpdbRelationEdgeGateway {
              WHERE network_id = %d AND site_id = %d
                AND relation_definition_id = %s AND from_object_id = %d",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->storageSite( $relationDefinitionId ),
 			$relationDefinitionId,
 			$fromObjectId,
 		);
@@ -299,7 +316,7 @@ final class WpdbRelationEdgeGateway {
              WHERE network_id = %d AND site_id = %d
                AND relation_definition_id = %s AND to_object_id = %d",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->storageSite( $relationDefinitionId ),
 			$relationDefinitionId,
 			$toObjectId,
 		);
@@ -317,7 +334,7 @@ final class WpdbRelationEdgeGateway {
                AND relation_definition_id = %s AND from_object_id = %d
              ORDER BY created_at ASC, edge_id ASC",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->storageSite( $relationDefinitionId ),
 			$relationDefinitionId,
 			$fromObjectId,
 		);
@@ -335,7 +352,7 @@ final class WpdbRelationEdgeGateway {
                AND relation_definition_id = %s AND to_object_id = %d
              ORDER BY created_at ASC, edge_id ASC",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->storageSite( $relationDefinitionId ),
 			$relationDefinitionId,
 			$toObjectId,
 		);
@@ -349,7 +366,7 @@ final class WpdbRelationEdgeGateway {
              FROM `{$this->tables->state}`
              WHERE network_id = %d AND site_id = %d AND relation_definition_id = %s",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->storageSite( $relationDefinitionId ),
 			$relationDefinitionId,
 		);
 		$row = $this->database->getRow( $sql );

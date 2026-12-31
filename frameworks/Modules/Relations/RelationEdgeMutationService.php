@@ -40,21 +40,36 @@ final readonly class RelationEdgeMutationService {
 	}
 
 	/** @return iterable<string,array<string,mixed>> */
-	private function postPolicies(): iterable {
+	private function endpointPolicies(): iterable {
 		foreach ( $this->definitions->byType( RelationDefinitionNormalizer::DEFINITION_TYPE ) as $definition ) {
 			if ( $definition->ownerSurfaceId === RelationDefinitionNormalizer::OWNER_SURFACE_ID
 				&& $definition->status === DefinitionStatus::Published
-				&& RelationRuntimePolicySupport::supportsPostDeletion( $definition->payload ) ) {
-				yield $definition->id => $definition->payload['deletion_policy'];
+				&& RelationRuntimePolicySupport::supportsDeletion( $definition->payload ) ) {
+				yield $definition->id => $definition->payload;
 			}
 		}
 	}
 
+	private static function kind( string $type ): string {
+		return $type === 'media' ? 'post' : $type;
+	}
+
+	private static function missing( string $type, int $id ): bool {
+		$object = match ( self::kind( $type ) ) {
+			'post' => get_post( $id ),
+			'comment' => get_comment( $id ),
+			'term' => get_term( $id ),
+			'user' => get_userdata( $id ),
+			default => throw new RuntimeException( 'Unknown endpoint type.' ),
+		};
+		return ( $object === null || $object === false ) && empty( $GLOBALS['wpdb']->last_error );
+	}
+
 	public function postDeletionAllowed( int $post ): bool {
 		try {
-			foreach ( $this->postPolicies() as $id => $policy ) {
-				if ( ( ( $policy['from_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countBySource( $id, $post ) > 0 )
-					|| ( ( $policy['to_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countByTarget( $id, $post ) > 0 ) ) {
+			foreach ( $this->endpointPolicies() as $id => $policy ) {
+				if ( ( ( $policy['deletion_policy']['from_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countBySource( $id, $post ) > 0 )
+					|| ( ( $policy['deletion_policy']['to_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countByTarget( $id, $post ) > 0 ) ) {
 					return false;
 				}
 			}
@@ -64,14 +79,14 @@ final readonly class RelationEdgeMutationService {
 		}
 	}
 
-	public function detachDeletedPost( int $post ): void {
+	public function detachDeletedObject( int $post, string $kind ): void {
 		try {
-			foreach ( $this->postPolicies() as $id => $policy ) {
-				if ( ! $this->gateway->countBySource( $id, $post ) && ! $this->gateway->countByTarget( $id, $post ) ) {
+			foreach ( $this->endpointPolicies() as $id => $policy ) {
+				if ( ( self::kind( $policy['from']['object_type'] ) !== $kind || ! $this->gateway->countBySource( $id, $post ) ) && ( self::kind( $policy['to']['object_type'] ) !== $kind || ! $this->gateway->countByTarget( $id, $post ) ) ) {
 					continue;
 				}
 				try {
-					$this->removeMissingPostEdges( $id, $post, null );
+					$this->removeMissingEdges( $id, $post, null, $kind );
 				} catch ( Throwable ) {
 					do_action( 'wpessential_relation_cleanup_failed', $id, $post );
 				}
@@ -81,14 +96,14 @@ final readonly class RelationEdgeMutationService {
 		}
 	}
 
-	public function repairPost( string $id, int $post, ExecutionContext $context ): int {
+	public function repairPost( string $id, int $post, ExecutionContext $context, string $kind = 'post' ): int {
 		if ( $context->siteId !== get_current_blog_id() || ! current_user_can( 'manage_options' ) || $post < 1 ) {
 			throw new RuntimeException( 'Repair requires site administrator access.' );
 		}
-		return $this->removeMissingPostEdges( $id, $post, $context );
+		return $this->removeMissingEdges( $id, $post, $context, $kind );
 	}
 
-	private function removeMissingPostEdges( string $id, int $post, ?ExecutionContext $context ): int {
+	private function removeMissingEdges( string $id, int $post, ?ExecutionContext $context, string $kind ): int {
 		$revision = $this->gateway->beginRelationMutation( $id );
 		try {
 			$payload = $this->mutationPayload( $id );
@@ -96,18 +111,25 @@ final readonly class RelationEdgeMutationService {
 			if ( $context !== null ) {
 				$check['deletion_policy'] = [];
 			}
-			if ( ! RelationRuntimePolicySupport::supportsPostDeletion( $check ) || ( $context !== null && get_post( $post ) !== null ) ) {
-				throw new RuntimeException( 'Only missing posts in site-local post pairs with zero minimums can be repaired.' );
+			if ( ! RelationRuntimePolicySupport::supportsDeletion( $check ) || ( $context !== null && ! self::missing( $kind, $post ) ) ) {
+				throw new RuntimeException( 'Only missing objects in site-local relations with zero minimums can be repaired.' );
 			}
 			$edges = [];
+			$cascades = [];
 			foreach ( [ 'from' => $this->gateway->bySource( $id, $post ), 'to' => $this->gateway->byTarget( $id, $post ) ] as $side => $rows ) {
-				if ( $context === null && ( $payload['deletion_policy'][ $side . '_object' ] ?? 'detach' ) !== 'detach' ) {
+				$type = $payload[ $side ]['object_type'];
+				$mode = $payload['deletion_policy'][ $side . '_object' ] ?? 'detach';
+				if ( self::kind( $type ) !== $kind || ( $context === null && $mode === 'restrict' ) ) {
 					continue;
 				}
 				foreach ( $rows as $edge ) {
 					$other = $side === 'from' ? $edge->toObjectId : $edge->fromObjectId;
-					if ( $context !== null && $other !== $post && ! current_user_can( 'edit_post', $other ) ) {
-						throw new RuntimeException( 'Cannot edit a linked post.' );
+					$otherEndpoint = $payload[ $side === 'from' ? 'to' : 'from' ];
+					if ( $context !== null && ! self::missing( $otherEndpoint['object_type'], $other ) ) {
+						$this->objects->assertCanMutate( $otherEndpoint, $other, $context, $side === 'from' ? 'target' : 'source' );
+					}
+					if ( $context === null && $mode === 'cascade_provider' ) {
+						$cascades[ $edge->edgeId ] = [ $type, $side, $other ];
 					}
 					$edges[ $edge->edgeId ] = true;
 				}
@@ -122,6 +144,13 @@ final readonly class RelationEdgeMutationService {
 				}
 			}
 			$this->gateway->completeRelationMutation( $id, $revision );
+			foreach ( $cascades as [ $type, $side, $other ] ) {
+				try {
+					do_action( 'wpessential_relation_cascade_' . $type, $id, $side, $post, $other );
+				} catch ( Throwable ) {
+					do_action( 'wpessential_relation_cleanup_failed', $id, $post );
+				}
+			}
 			return count( $edges );
 		} catch ( Throwable $error ) {
 			$this->gateway->rollbackRelationMutation();

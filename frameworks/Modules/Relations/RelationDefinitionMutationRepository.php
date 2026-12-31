@@ -36,6 +36,19 @@ final readonly class RelationDefinitionMutationRepository implements DefinitionR
 
 	public function save( Definition $definition ): void {
 		$existing = $this->definitions->get( $definition->id );
+		$oldNetwork = ( $existing?->payload['multisite_scope'] ?? 'site' ) === 'network';
+		$newNetwork = ( $definition->payload['multisite_scope'] ?? 'site' ) === 'network';
+		if ( ( ( $oldNetwork && $existing?->status->value !== 'draft' ) || ( $newNetwork && $definition->status->value !== 'draft' ) )
+			&& ! RelationOwnership::authorized() ) {
+			throw new InvalidArgumentException( 'Only the owning network administrator can change published network relations.' );
+		}
+		if ( $existing instanceof Definition && $oldNetwork && $existing->status->value !== 'draft'
+			&& ( $definition->status->value === 'draft' || ! RelationOwnership::eligible( $definition->payload ) ) ) {
+			throw new InvalidArgumentException( 'Used network definitions must retain their network identity and user endpoints.' );
+		}
+		if ( $existing instanceof Definition && $oldNetwork !== $newNetwork && ( $existing->status->value !== 'draft' || $this->edges->revision( $definition->id ) !== 0 ) ) {
+			throw new InvalidArgumentException( 'Create a new relation instead of moving a used definition across scopes.' );
+		}
 		if ( ! $existing instanceof Definition || ! $this->strengthensUniqueEdge( $existing, $definition ) ) {
 			$this->definitions->save( $definition );
 			return;
@@ -96,7 +109,7 @@ final readonly class RelationDefinitionMutationRepository implements DefinitionR
              HAVING COUNT(*) > 1
              LIMIT 1",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->edges->storageSite( $relationDefinitionId ),
 			$relationDefinitionId,
 		);
 

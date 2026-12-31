@@ -39,10 +39,12 @@ export const MODES: Choice[] = [
 	[ 'native_post_meta', 'Posts' ],
 	[ 'native_term_meta', 'Taxonomy terms' ],
 	[ 'native_user_meta', 'Users' ],
+	[ 'native_comment_meta', 'Comments' ],
 ];
 const ANCHOR: Record< string, { source: string; label: string } > = {
 	native_post_meta: { source: 'post_type', label: 'Enable for post types' },
 	native_term_meta: { source: 'taxonomy', label: 'Enable for taxonomies' },
+	native_comment_meta: { source: 'post_type', label: 'Comments on these post types' },
 	native_user_meta: { source: 'user_role', label: 'Enable for user roles' },
 };
 type Kind = 'list' | 'post' | 'term' | 'user' | 'post_term';
@@ -59,6 +61,7 @@ const CONDITIONS: Record< string, Array< { source: string; label: string; kind: 
 		{ source: 'term', label: 'Terms', kind: 'term' },
 		{ source: 'term_parent', label: 'Parent term', kind: 'term' },
 	],
+	native_comment_meta: [],
 	native_user_meta: [ { source: 'user', label: 'Users', kind: 'user' } ],
 };
 const COMMON = [

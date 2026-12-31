@@ -31,6 +31,7 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 	public const ABILITY = 'wpessential/fields/write-object-value';
 	private const NONCE  = 'wpessential_fields_object';
 	private const MODES  = [
+		'native_comment_meta' => [ 'comment', 'post_type' ],
 		'native_term_meta' => [ 'term', 'taxonomy' ],
 		'native_user_meta' => [ 'user', 'user_role' ],
 	];
@@ -52,6 +53,9 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		private readonly FieldValuePersistenceGuard $guard = new FieldValuePersistenceGuard(),
 	) {
 		$this->meta = $meta ?? [
+			'comment.get' => 'get_comment_meta',
+			'comment.update' => 'update_comment_meta',
+			'comment.delete' => 'delete_comment_meta',
 			'term.get'    => 'get_term_meta',
 			'term.update' => 'update_term_meta',
 			'term.delete' => 'delete_term_meta',
@@ -59,7 +63,7 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 			'user.update' => 'update_user_meta',
 			'user.delete' => 'delete_user_meta',
 		];
-		$this->can ??= static fn ( string $kind, int $id ): bool => current_user_can( $kind === 'term' ? 'edit_term' : 'edit_user', $id );
+		$this->can ??= static fn ( string $kind, int $id ): bool => current_user_can( 'edit_' . $kind, $id );
 	}
 
 	/**
@@ -116,16 +120,47 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		self::targets( $payload );
 		$compiler = new PostMetaRegistrationCompiler();
 		foreach ( (array) ( $payload['fields'] ?? [] ) as $field ) {
+			if ( ( $field['stores_value'] ?? true ) === false ) {
+				continue;
+			}
 			$compiler->compile( $field, 'post' ); // The shape is the same for term and user meta.
 		}
 	}
 
 	public function register(): void {
 		add_action( 'init', [ $this, 'hook' ], 99 );
+		add_action( 'add_meta_boxes_comment', [ $this, 'addCommentBox' ] );
+		add_action( 'edit_comment', [ $this, 'saveComment' ] );
 		add_action( 'personal_options_update', [ $this, 'saveUser' ] );
 		add_action( 'edit_user_profile_update', [ $this, 'saveUser' ] );
 		add_action( 'show_user_profile', [ $this, 'renderUser' ] );
 		add_action( 'edit_user_profile', [ $this, 'renderUser' ] );
+	}
+
+	/** @return list<Definition> */
+	private function commentGroups( int $id ): array {
+		$comment = get_comment( $id );
+		if ( ! $comment || ! ( $this->can )( 'comment', $id ) ) {
+			return [];
+		}
+		$type = get_post_type( (int) $comment->comment_post_ID );
+		return $type ? $this->matching( $this->groupsFor( 'comment', [ $type ] ), [ 'post_type' => [ $type ] ] ) : [];
+	}
+
+	public function addCommentBox( object $comment ): void {
+		$id = (int) $comment->comment_ID;
+		$groups = $this->commentGroups( $id );
+		if ( $groups !== [] ) {
+			add_meta_box( 'wpe-comment-fields', __( 'Custom Fields', 'wpessential' ), function () use ( $groups, $id ): void {
+				echo '<table class="form-table"><tbody>';
+				$this->renderGroups( $groups, 'comment', $id );
+				echo '</tbody></table>';
+			}, 'comment', 'normal' );
+		}
+	}
+
+	public function saveComment( int $id ): void {
+		$this->saveSubmitted( 'comment', $id );
 	}
 
 	public function hook(): void {
@@ -252,8 +287,8 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 	public function handle( array $input, ExecutionContext $context ): mixed {
 		$kind = (string) ( $input['object_type'] ?? '' );
 		$id   = (int) ( $input['object_id'] ?? 0 );
-		if ( ! in_array( $kind, [ 'term', 'user' ], true ) || $id < 1 ) {
-			throw new InvalidArgumentException( 'object_type must be term or user with a positive object_id.' );
+		if ( ! in_array( $kind, [ 'term', 'user', 'comment' ], true ) || $id < 1 ) {
+			throw new InvalidArgumentException( 'object_type must be term, comment or user with a positive object_id.' );
 		}
 		if ( ! ( $this->can )( $kind, $id ) ) {
 			throw new InvalidArgumentException( sprintf( 'You cannot edit this %s.', $kind ) );
@@ -261,6 +296,9 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		$group = $this->definitions->get( (string) ( $input['group_id'] ?? '' ) );
 		if ( $group === null || $group->status !== DefinitionStatus::Published || ( self::targets( $group->payload )['kind'] ?? null ) !== $kind ) {
 			throw new InvalidArgumentException( sprintf( 'Field Group is not a published %s field group.', $kind ) );
+		}
+		if ( $kind === 'comment' && ( $context->siteId !== get_current_blog_id() || ! in_array( $group->id, array_column( $this->commentGroups( $id ), 'id' ), true ) ) ) {
+			throw new InvalidArgumentException( 'Field group does not apply to this comment.' );
 		}
 		$field = array_column( (array) ( $group->payload['fields'] ?? [] ), null, 'uuid' )[ (string) ( $input['field_uuid'] ?? '' ) ] ?? null;
 		if ( ! is_array( $field ) ) {

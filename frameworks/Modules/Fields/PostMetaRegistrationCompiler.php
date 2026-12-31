@@ -22,16 +22,24 @@ final readonly class PostMetaRegistrationCompiler {
 		'datetime',
 		'color',
 		'phone',
+		'wysiwyg',
+		'block_editor',
+		'markdown',
+		'code_editor',
+		'oembed',
+		'nav_menu',
+		'sidebar',
+		'icon',
 	];
 
 	private const BOOLEAN_TYPES = [ 'true_false', 'switcher', 'checkbox' ];
 
-	private const INTEGER_REFERENCE_TYPES = [ 'image', 'file', 'media', 'video', 'post_object' ];
+	private const INTEGER_REFERENCE_TYPES = [ 'image', 'file', 'media', 'video', 'page_link', 'post_object', 'user', 'taxonomy' ];
 
 	private const INTEGER_LIST_TYPES = [ 'gallery', 'file_advanced', 'posts' ];
 
 	/** Single-choice values are stored as strings; a `multiple` choice field stores a string list. */
-	private const CHOICE_TYPES = [ 'select', 'radio', 'button_group' ];
+	private const CHOICE_TYPES = [ 'select', 'radio', 'button_group', 'combobox', 'autocomplete', 'select_advanced' ];
 
 	public function __construct(
 		private FieldValueNormalizer $values = new FieldValueNormalizer(),
@@ -79,6 +87,9 @@ final readonly class PostMetaRegistrationCompiler {
 			throw new InvalidArgumentException( 'Post-meta storage requires a persisted stable Field UUID.' );
 		}
 
+		if ( in_array( $field['type'], [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ], true ) && ( $field['settings']['reference_only'] ?? false ) !== true ) {
+			throw new InvalidArgumentException( 'Owner-managed fields require an explicit reference-only storage contract.' );
+		}
 		$shape   = $this->storageShape( $field );
 		$metaKey = $field['key'];
 		$label   = $field['label'];
@@ -126,7 +137,7 @@ final readonly class PostMetaRegistrationCompiler {
 			throw new InvalidArgumentException( 'Normalized Field type must be a string.' );
 		}
 
-		if ( in_array( $type, self::INTEGER_LIST_TYPES, true ) ) {
+		if ( in_array( $type, self::INTEGER_LIST_TYPES, true ) || ( in_array( $type, [ 'taxonomy', 'user' ], true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
 			return [
 				'type'      => 'array',
 				'single'    => true,
@@ -135,7 +146,10 @@ final readonly class PostMetaRegistrationCompiler {
 			];
 		}
 
-		if ( $type === 'group' || $type === 'repeater' ) {
+		if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
+			return [ 'type' => 'object', 'single' => true, 'item_type' => null, 'multi_row' => false ];
+		}
+		if ( in_array( $type, [ 'group', 'repeater', 'key_value' ], true ) ) {
 			// One meta row holds the whole structure; the sanitizer validates every subfield.
 			return [
 				'type'      => $type === 'group' ? 'object' : 'array',
@@ -145,7 +159,7 @@ final readonly class PostMetaRegistrationCompiler {
 			];
 		}
 
-		if ( in_array( $type, self::CHOICE_TYPES, true ) && ( $field['settings']['multiple'] ?? false ) === true ) {
+		if ( in_array( $type, [ 'text_list', 'checkbox_list', 'palette' ], true ) || ( in_array( $type, self::CHOICE_TYPES, true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
 			return [
 				'type'      => 'array',
 				'single'    => true,

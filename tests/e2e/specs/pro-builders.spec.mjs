@@ -68,8 +68,15 @@ async function verifyListingSettings(page, id, row, testInfo) {
 
 async function clickFieldRowAction(page, key, label) {
   const row = page.locator('tr').filter({ hasText: key });
+  await expect(row).toHaveCount(1);
+  if (!(await row.isVisible())) {
+    const find = page.locator('#wpessential-fields-table-search');
+    await find.fill(key);
+    await find.press('Enter');
+  }
+  await expect(row).toBeVisible();
   await row.locator('td').nth(1).hover();
-  await row.getByRole('button', { name: label }).click();
+  await row.getByRole('button', { name: label, exact: true }).click();
 }
 
 async function verifyWorkspace(page, name, clean) {

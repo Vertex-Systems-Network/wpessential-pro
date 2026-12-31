@@ -97,7 +97,7 @@ final class RelationsModule implements ModuleInterface {
 				new RelationQueryConsumer(
 					$definitions,
 					$normalizer,
-					new RelationQueryReadGateway( $database, $scope ),
+					new RelationQueryReadGateway( $database, $scope, new RelationOwnership( $definitions, $scope ) ),
 					$scope,
 				),
 			);
@@ -129,7 +129,7 @@ final class RelationsModule implements ModuleInterface {
 				RelationDefinitionAbilityHandler::SAVE,
 			),
 			'status-definition'   => new RelationDefinitionAbilityHandler(
-				$definitions,
+				$definitionWrites,
 				$normalizer,
 				$validation,
 				RelationDefinitionAbilityHandler::STATUS,
@@ -220,11 +220,13 @@ final class RelationsModule implements ModuleInterface {
 			};
 			add_filter( 'pre_delete_post', $guard, PHP_INT_MAX, 2 );
 			add_filter( 'pre_delete_attachment', $guard, PHP_INT_MAX, 2 );
-			add_action( 'deleted_post', static function ( int $id ) use ( $edges, $site ): void {
-				if ( $site === get_current_blog_id() ) {
-					$edges->detachDeletedPost( $id );
-				}
-			} );
+			foreach ( [ 'deleted_post' => 'post', 'deleted_comment' => 'comment', 'deleted_term' => 'term', 'deleted_user' => 'user' ] as $hook => $type ) {
+				add_action( $hook, static function ( int $id ) use ( $edges, $site, $type ): void {
+					if ( $site === get_current_blog_id() && ( $type !== 'user' || ! get_userdata( $id ) ) ) {
+						$edges->detachDeletedObject( $id, $type );
+					}
+				} );
+			}
 		}
 	}
 
@@ -253,7 +255,7 @@ final class RelationsModule implements ModuleInterface {
 		$services->set( 'module.relations.edge-scope', $scope );
 		$services->set(
 			'module.relations.edge-gateway',
-			new WpdbRelationEdgeGateway( $database, $scope ),
+			new WpdbRelationEdgeGateway( $database, $scope, ownership: new RelationOwnership( $services->get( 'platform.definitions' ), $scope ) ),
 		);
 	}
 

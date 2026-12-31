@@ -62,8 +62,49 @@ final class FieldValueNormalizer {
 			throw new InvalidArgumentException( 'Normalized field type must be a string.' );
 		}
 
+		if ( ( $field['settings']['reference_only'] ?? false ) === true && in_array( $type, [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ], true ) ) {
+			foreach ( (array) $value as $ref ) {
+				$id = is_scalar( $ref ) ? (int) $ref : 0;
+				$valid = match ( $type ) {
+					'user' => $id > 0 && function_exists( 'get_userdata' ) && get_userdata( $id ) && current_user_can( 'edit_user', $id ),
+					'taxonomy' => $id > 0 && function_exists( 'term_exists' ) && term_exists( $id ) && current_user_can( 'edit_term', $id ),
+					'page_link' => $id > 0 && function_exists( 'get_post_type' ) && get_post_type( $id ) === 'page' && current_user_can( 'read_post', $id ),
+					'nav_menu' => is_string( $ref ) && function_exists( 'wp_get_nav_menu_object' ) && current_user_can( 'edit_theme_options' ) && wp_get_nav_menu_object( $ref ),
+					'sidebar' => is_string( $ref ) && isset( $GLOBALS['wp_registered_sidebars'][ $ref ] ) && current_user_can( 'edit_theme_options' ),
+				};
+				if ( ! $valid ) {
+					throw new InvalidArgumentException( 'Invalid or inaccessible reference.' );
+				}
+			}
+		}
+		if ( in_array( $type, [ 'wysiwyg', 'block_editor' ], true ) ) {
+			if ( ! function_exists( 'wp_kses_post' ) ) {
+				throw new InvalidArgumentException( 'WordPress content sanitization is required.' );
+			}
+			return wp_kses_post( $this->stringValue( $field, $value ) );
+		}
+		if ( in_array( $type, [ 'key_value', 'palette' ], true ) ) {
+			if ( ! is_array( $value ) || ! array_is_list( $value ) || count( $value ) > 100 ) {
+				throw new InvalidArgumentException( 'Provide at most 100 list entries.' );
+			}
+			if ( $type === 'palette' ) {
+				return array_map( fn ( mixed $color ): string => $this->colorValue( $field, $color ), $value );
+			}
+			$keys = [];
+			foreach ( $value as $pair ) {
+				if ( ! is_array( $pair ) || count( $pair ) !== 2 || ! is_string( $pair['key'] ?? null ) || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/D', $pair['key'] )
+					|| isset( $keys[ $pair['key'] ] ) || ! is_string( $pair['value'] ?? null ) || preg_match( '/\R/', $pair['value'] ) || strlen( $pair['value'] ) > 1024 ) {
+					throw new InvalidArgumentException( 'Use unique key=value pairs, one per line.' );
+				}
+				$keys[ $pair['key'] ] = true;
+			}
+			return $value;
+		}
+		if ( isset( self::COMPONENTS[ $type ] ) ) {
+			return $this->components( $field, $value );
+		}
 		return match ( $type ) {
-			'text', 'textarea', 'wysiwyg', 'block_editor', 'code_editor', 'markdown', 'phone' => $this->stringValue( $field, $value ),
+			'text', 'textarea', 'code_editor', 'markdown', 'phone' => $this->stringValue( $field, $value ),
 			'email' => $this->emailValue( $field, $value ),
 			'url', 'oembed' => $this->urlValue( $field, $value ),
 			'number', 'range', 'angle' => $this->numberValue( $field, $value ),
@@ -76,10 +117,10 @@ final class FieldValueNormalizer {
 			'color' => $this->colorValue( $field, $value ),
 			'image', 'file', 'media', 'video' => $this->positiveIntegerReference( $field, $value ),
 			'gallery', 'file_advanced' => $this->positiveIntegerReferenceList( $field, $value ),
-			'post_object' => $this->positiveIntegerReference( $field, $value ),
+			'post_object', 'page_link' => $this->positiveIntegerReference( $field, $value ),
 			'posts' => $this->positiveIntegerReferenceList( $field, $value ),
 			'taxonomy', 'user' => $this->wordpressEntityValue( $field, $value ),
-			'nav_menu', 'sidebar' => $this->machineReference( $field, $value ),
+			'nav_menu', 'sidebar', 'icon' => $this->machineReference( $field, $value ),
 			'group' => $this->groupValue( $field, $value ),
 			'repeater' => $this->repeaterValue( $field, $value ),
 			'relationship' => throw new InvalidArgumentException( 'Relationship values are owned by the Relations Engine and cannot be normalized as ordinary field meta.' ),
@@ -557,5 +598,56 @@ final class FieldValueNormalizer {
 			throw new InvalidArgumentException( sprintf( '%s must be numeric.', $label ) );
 		}
 		return $value;
+	}
+
+	public const COMPONENTS = [
+		'currency' => [ 'amount' => 'number', 'currency' => 'currency' ],
+		'unit' => [ 'value' => 'number', 'unit' => 'unit' ],
+		'gradient' => [ 'start' => 'color', 'end' => 'color', 'angle' => 'number' ],
+		'border' => [ 'width' => 'positive', 'style' => 'style', 'color' => 'color' ],
+		'dimensions' => [ 'width' => 'positive', 'height' => 'positive', 'unit' => 'unit' ],
+		'spacing' => [ 'top' => 'number', 'right' => 'number', 'bottom' => 'number', 'left' => 'number', 'unit' => 'unit' ],
+		'box_shadow' => [ 'x' => 'number', 'y' => 'number', 'blur' => 'positive', 'spread' => 'number', 'color' => 'color' ],
+		'typography' => [ 'family' => 'label', 'size' => 'positive', 'weight' => 'weight', 'unit' => 'unit' ],
+		'background' => [ 'color' => 'color', 'image' => 'url' ],
+		'link' => [ 'title' => 'label', 'url' => 'url', 'target' => 'target' ],
+		'advanced_date' => [ 'start' => 'date', 'end' => 'date' ],
+	];
+
+	/** @param array<string,mixed> $field @return array<string,string|float> */
+	private function components( array $field, mixed $value ): array {
+		$schema = self::COMPONENTS[ $field['type'] ];
+		if ( ! is_array( $value ) || array_diff_key( $value, $schema ) || array_diff_key( $schema, $value ) ) {
+			throw new InvalidArgumentException( 'Incomplete field components.' );
+		}
+		$result = [];
+		foreach ( $schema as $name => $kind ) {
+			$raw = $value[ $name ];
+			if ( ! is_string( $raw ) && ! is_int( $raw ) && ! is_float( $raw ) ) {
+				throw new InvalidArgumentException( 'Expected a scalar component.' );
+			}
+			$text = trim( (string) $raw );
+			$valid = match ( $kind ) {
+				'number', 'positive' => is_numeric( $text ) && is_finite( (float) $text ) && abs( (float) $text ) <= 1e12 && ( $kind === 'number' || (float) $text >= 0 ),
+				'currency' => preg_match( '/^[A-Z]{3}$/D', $text ),
+				'color' => preg_match( '/^#[0-9a-f]{6}([0-9a-f]{2})?$/iD', $text ),
+				'unit' => in_array( $text, [ 'px', '%', 'em', 'rem', 'vh', 'vw', 'cm', 'mm', 'kg', 'g' ], true ),
+				'style' => in_array( $text, [ 'none', 'solid', 'dashed', 'dotted', 'double' ], true ),
+				'weight' => preg_match( '/^[1-9]00$/D', $text ),
+				'label' => preg_match( '/^[\p{L}\p{N} _.,-]{1,120}$/uD', $text ),
+				'target' => in_array( $text, [ '_self', '_blank' ], true ),
+				'url' => filter_var( $text, FILTER_VALIDATE_URL ) && preg_match( '~^https?://~i', $text ),
+				'date' => preg_match( '/^(\d{4})-(\d\d)-(\d\d)$/D', $text, $parts ) && checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ),
+				default => false,
+			};
+			if ( ! $valid ) {
+				throw new InvalidArgumentException( 'Invalid field component ' . $name );
+			}
+			$result[ $name ] = in_array( $kind, [ 'number', 'positive' ], true ) ? (float) $text : $text;
+		}
+		if ( $field['type'] === 'advanced_date' && $result['start'] > $result['end'] ) {
+			throw new InvalidArgumentException( 'Start must precede or equal end.' );
+		}
+		return $result;
 	}
 }

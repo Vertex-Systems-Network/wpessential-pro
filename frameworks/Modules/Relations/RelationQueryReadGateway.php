@@ -21,6 +21,7 @@ final readonly class RelationQueryReadGateway {
 	public function __construct(
 		private DatabaseAdapterInterface $database,
 		private RelationEdgeScope $scope,
+		private ?RelationOwnership $ownership = null,
 	) {
 		$this->tables = new RelationEdgeTableNames( $database );
 	}
@@ -46,7 +47,7 @@ final readonly class RelationQueryReadGateway {
              ORDER BY related_object_id ASC
              LIMIT %d",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->ownership?->site( $relationDefinitionId ) ?? $this->scope->siteId,
 			$relationDefinitionId,
 			$anchorObjectId,
 			$limit,
@@ -88,7 +89,7 @@ final readonly class RelationQueryReadGateway {
 		$this->assertLimit( $limit );
 
 		[$anchorColumn, $relatedColumn] = $this->columns( $direction );
-		$args                           = [ $this->scope->networkId, $this->scope->siteId, $relationDefinitionId ];
+		$args                           = [ $this->scope->networkId, $this->ownership?->site( $relationDefinitionId ) ?? $this->scope->siteId, $relationDefinitionId ];
 		$anchorPlaceholders             = implode( ', ', array_fill( 0, count( $anchorObjectIds ), '%d' ) );
 		array_push( $args, ...$anchorObjectIds );
 
@@ -130,7 +131,7 @@ final readonly class RelationQueryReadGateway {
              WHERE network_id = %d AND site_id = %d
                AND relation_definition_id = %s AND {$anchorColumn} = %d",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->ownership?->site( $relationDefinitionId ) ?? $this->scope->siteId,
 			$relationDefinitionId,
 			$anchorObjectId,
 		);
@@ -155,7 +156,7 @@ final readonly class RelationQueryReadGateway {
              FROM `{$this->tables->state}`
              WHERE network_id = %d AND site_id = %d AND relation_definition_id = %s",
 			$this->scope->networkId,
-			$this->scope->siteId,
+			$this->ownership?->site( $relationDefinitionId ) ?? $this->scope->siteId,
 			$relationDefinitionId,
 		);
 		$row = $this->database->getRow( $sql );

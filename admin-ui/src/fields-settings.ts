@@ -482,6 +482,10 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	box.append( el( 'summary', undefined, 'Field settings' ) );
 	const grid = el( 'div', 'wpessential-fields-settings-grid' );
 	box.append( grid );
+	if ( [ 'heading', 'separator', 'accordion', 'message' ].includes( type ) ) {
+		grid.append( el( 'p', undefined, 'Use the label and instructions for this layout element. No value is stored.' ) );
+		return box;
+	}
 
 	const bindTick = ( key: string, label: string, checked: boolean, write: ( on: boolean ) => void ): void => {
 		const control = tickBox( id( key ), label, checked );
@@ -522,6 +526,12 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		}
 	};
 
+	if ( [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( type ) ) {
+		bindTick( 'reference_only', 'Store an authorized reference only (required for native storage)', settings.reference_only === true, setting( 'reference_only' ) );
+	}
+	if ( [ 'user', 'taxonomy' ].includes( type ) ) {
+		bindTick( 'multiple', 'Allow several object IDs', settings.multiple === true, setting( 'multiple' ) );
+	}
 	if ( type === 'phone' ) {
 		bindTick( 'phone_validate', 'Validate telephone numbers', settings.phone_validate === true, setting( 'phone_validate' ) );
 		bindTick( 'phone_extension', 'Allow x or ext extensions during validation', settings.phone_extension === true, setting( 'phone_extension' ) );
@@ -643,7 +653,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			bindNumber( 'max_rows', 'Maximum rows', settings.max_rows, true, setting( 'max_rows' ) );
 		}
 	}
-	if ( [ 'select', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
+	if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
 		const provider = selectBox( id( 'choice_provider' ), [
 			[ 'manual', 'Manual list' ], [ 'post_types', 'Public post types' ], [ 'taxonomies', 'Public taxonomies' ]
 		], text( settings, 'choice_provider', 'manual' ) );
@@ -663,7 +673,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			setting( 'choices' )( textToChoices( choices.value ) );
 		} );
 		grid.append( labelled( 'Choices', choices, 'One per line. Use "value : Label" to store a value that differs from its label.' ) );
-		if ( type === 'select' ) {
+		if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete' ].includes( type ) ) {
 			bindTick( 'multiple', 'Allow several choices', settings.multiple === true, setting( 'multiple' ) );
 		}
 	}
@@ -703,6 +713,8 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	if ( type === 'group' || type === 'repeater' ) {
 		return box;
 	}
+
+	if ( type === 'gallery' || type === 'file_advanced' ) return box;
 
 	// Cloning: the normalizer reads these top-level keys and folds them into `repeatability`.
 	const clone =( key: string, fallback: unknown ): unknown => ( key in field ? field[ key ] : fallback );

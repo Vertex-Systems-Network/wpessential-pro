@@ -178,7 +178,7 @@ final class RelationAdminController {
 
 		try {
 			$operation = $this->requestString( INPUT_POST, 'operation' );
-			if ( ! in_array( $operation, [ 'connect', 'disconnect', 'bulk_connect', 'bulk_disconnect', 'bulk_replace', 'repair_post' ], true ) ) {
+			if ( ! in_array( $operation, [ 'connect', 'disconnect', 'bulk_connect', 'bulk_disconnect', 'bulk_replace', 'repair_post', 'repair_user', 'repair_comment', 'repair_term' ], true ) ) {
 				throw new RuntimeException( 'Relation edge operation is not supported.' );
 			}
 			$relationDefinitionId = $this->requestString( INPUT_POST, 'relation_definition_id' );
@@ -186,11 +186,11 @@ final class RelationAdminController {
 				$this->requestString( INPUT_POST, 'from_object_id' ),
 				'Relation source object id',
 			);
-			if ( $operation === 'repair_post' ) {
+			if ( str_starts_with( $operation, 'repair_' ) ) {
 				if ( $this->edges === null || $this->requestString( INPUT_POST, 'confirm_batch' ) !== 'yes' ) {
 					throw new RuntimeException( 'Confirm orphan cleanup.' );
 				}
-				$count = $this->edges->repairPost( $relationDefinitionId, $fromObjectId, $this->uiContext() );
+				$count = $this->edges->repairPost( $relationDefinitionId, $fromObjectId, $this->uiContext(), substr( $operation, 7 ) );
 				$this->redirect( 'saved', sprintf( __( 'Removed orphan edges: %d', 'wpessential' ), $count ) );
 				return;
 			}
@@ -283,14 +283,14 @@ final class RelationAdminController {
 			'restrict' => __( 'Restrict', 'wpessential' ),
 			'cascade_provider' => __( 'Provider cascade', 'wpessential' ),
 		];
-		echo '<tr><td colspan="2">' . esc_html__( 'Detach and restrict apply on permanent deletion for site-local post pairs with zero minimums. Network scope and provider cascade remain draft only. REST exposure never grants access without the required permissions.', 'wpessential' ) . '</td></tr>';
+		echo '<tr><td colspan="2">' . esc_html__( 'Detach supports site endpoints with zero minimums. Restrict requires posts or media. Cascade requires a registered provider. Network scope requires user pairs on the main site. REST exposure never grants access without the required permissions.', 'wpessential' ) . '</td></tr>';
 		$this->selectRow( 'delete_from', __( 'Source object deletion', 'wpessential' ), (string) ( $deletion['from_object'] ?? '' ), $choices );
 		$this->selectRow( 'delete_to', __( 'Target object deletion', 'wpessential' ), (string) ( $deletion['to_object'] ?? '' ), $choices );
 		$this->selectRow( 'rest_read', __( 'REST exposure', 'wpessential' ), isset( $payload['rest_policy'] ) ? ( $payload['rest_policy']['expose'] ? 'allow' : 'deny' ) : '', [
 			'' => __( 'Default policy', 'wpessential' ), 'deny' => __( 'Hidden', 'wpessential' ), 'allow' => __( 'Exposed', 'wpessential' ),
 		] );
 		$this->selectRow( 'scope', __( 'Relation scope', 'wpessential' ), (string) ( $payload['multisite_scope'] ?? '' ), [
-			'' => __( 'Default scope', 'wpessential' ), 'site' => __( 'Site', 'wpessential' ), 'network' => __( 'Network (draft only)', 'wpessential' ),
+			'' => __( 'Default scope', 'wpessential' ), 'site' => __( 'Site', 'wpessential' ), 'network' => __( 'Network (user pairs on the main site)', 'wpessential' ),
 		] );
 		$this->selectRow(
 			'status',
@@ -351,6 +351,9 @@ final class RelationAdminController {
 				'disconnect' => __( 'Disconnect', 'wpessential' ),
 				'bulk_connect' => __( 'Connect listed targets', 'wpessential' ),
 				'bulk_disconnect' => __( 'Disconnect listed targets', 'wpessential' ),
+				'repair_comment' => __( 'Repair missing comment by ID in source box', 'wpessential' ),
+				'repair_user' => __( 'Repair missing user by ID in source box', 'wpessential' ),
+				'repair_term' => __( 'Repair missing term by ID in source box', 'wpessential' ),
 				'repair_post' => __( 'Repair missing post (enter missing ID in source box, either direction)', 'wpessential' ),
 				'bulk_replace' => __( 'Replace target set', 'wpessential' ),
 			]
