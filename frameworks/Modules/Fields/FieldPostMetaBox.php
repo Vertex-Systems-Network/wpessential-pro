@@ -33,6 +33,19 @@ final class FieldPostMetaBox {
 	/** Field types the V1 editor can show; other types stay read-only in their own owner UI. */
 	private const INPUTS = [
 		'text'     => 'text',
+		'currency' => 'components',
+		'unit' => 'components',
+		'gradient' => 'components',
+		'border' => 'components',
+		'dimensions' => 'components',
+		'spacing' => 'components',
+		'box_shadow' => 'components',
+		'typography' => 'components',
+		'background' => 'components',
+		'link' => 'components',
+		'advanced_date' => 'components',
+		'icon' => 'text',
+		'page_link' => 'number',
 		'markdown' => 'textarea',
 		'code_editor' => 'textarea',
 		'text_list' => 'textarea',
@@ -139,7 +152,20 @@ final class FieldPostMetaBox {
 			$conditions = FieldConditionalLogic::groups( (array) ( $field['settings'] ?? [] ) );
 			$hideOnMatch = ( $field['settings']['conditional_action'] ?? 'show' ) === 'hide';
 			echo '<tr data-wpe-key="' . esc_attr( (string) ( $field['key'] ?? '' ) ) . '"' . ( $conditions !== [] ? ( $hideOnMatch ? ' data-wpe-invert="1"' : '' ) . ' data-wpe-conditions="' . esc_attr( (string) wp_json_encode( $conditions ) ) . '"' : '' ) . '><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) ( $field['label'] ?? $field['key'] ?? '' ) ) . '</label>' . self::keyBadge( (string) ( $field['key'] ?? '' ) ) . '</th><td>';
-			if ( in_array( $type, [ 'text_list', 'posts', 'gallery', 'file_advanced', 'taxonomy', 'user' ], true ) && ( ! in_array( $type, [ 'taxonomy', 'user' ], true ) || ( $field['settings']['multiple'] ?? false ) === true ) ) {
+			if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
+				foreach ( FieldValueNormalizer::COMPONENTS[ $type ] as $part => $kind ) {
+					$shown = is_array( $value ) && is_scalar( $value[ $part ] ?? null ) ? (string) $value[ $part ] : '';
+					$input = match ( $kind ) {
+						'positive', 'number', 'weight' => 'number',
+						'date', 'url' => $kind,
+						default => 'text',
+					};
+					$hint = match ( $kind ) {
+						'color' => '#336699', 'currency' => 'USD', 'style' => 'solid', 'unit' => 'px', 'weight' => '400', 'target' => '_self', default => '',
+					};
+					echo '<label>' . esc_html( ucfirst( $part ) ) . ' <input type="' . esc_attr( $input ) . '"' . ( $input === 'number' ? ' step="any"' : '' ) . ' name="' . esc_attr( $name . '[' . $part . ']' ) . '" placeholder="' . esc_attr( $hint ) . '" value="' . esc_attr( $shown ) . '"></label> ';
+				}
+			} elseif ( in_array( $type, [ 'text_list', 'posts', 'gallery', 'file_advanced', 'taxonomy', 'user' ], true ) && ( ! in_array( $type, [ 'taxonomy', 'user' ], true ) || ( $field['settings']['multiple'] ?? false ) === true ) ) {
 				$hint = $type === 'text_list' ? __( 'One value per line', 'wpessential' ) : __( 'One WordPress object ID per line', 'wpessential' );
 				echo '<textarea rows="4" class="large-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" placeholder="' . esc_attr( $hint ) . '">' . esc_textarea( implode( "\n", array_map( 'strval', (array) $value ) ) ) . '</textarea>';
 			} elseif ( in_array( $type, [ 'textarea', 'markdown', 'code_editor' ], true ) ) {
@@ -286,7 +312,7 @@ JS
 	 * @param array<string,mixed> $field
 	 */
 	private static function renderContainer( string $type, array $field, string $id, string $name, mixed $value ): void {
-		$subfields = array_values( array_filter( (array) ( $field['subfields'] ?? [] ), static fn ( mixed $sub ): bool => is_array( $sub ) && isset( self::INPUTS[ (string) ( $sub['type'] ?? '' ) ] ) && ! in_array( $sub['type'], [ 'group', 'repeater' ], true ) ) );
+		$subfields = array_values( array_filter( (array) ( $field['subfields'] ?? [] ), static fn ( mixed $sub ): bool => is_array( $sub ) && isset( self::INPUTS[ (string) ( $sub['type'] ?? '' ) ] ) && ! isset( FieldValueNormalizer::COMPONENTS[ $sub['type'] ] ) && ! in_array( $sub['type'], [ 'group', 'repeater' ], true ) ) );
 		$rows      = $type === 'group' ? [ is_array( $value ) ? $value : [] ] : array_values( array_filter( is_array( $value ) ? $value : [], 'is_array' ) );
 		$settings = $field['settings'] ?? [];
 		$max = $settings['max_rows'] ?? -1;
@@ -524,6 +550,9 @@ JS
 	/** Form strings in the shape the write-value Ability expects; empty means "no value". */
 	/** @param array<string,mixed> $field */
 	public static function value( string $type, mixed $raw, array $field = [] ): mixed {
+		if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
+			return is_array( $raw ) && array_filter( $raw, static fn ( mixed $item ): bool => $item !== '' ) === [] ? null : $raw;
+		}
 		if ( in_array( $type, [ 'text_list', 'posts', 'gallery', 'file_advanced' ], true ) || ( in_array( $type, [ 'taxonomy', 'user' ], true ) && ( $field['settings']['multiple'] ?? false ) === true ) ) {
 			$lines = is_array( $raw ) ? $raw : preg_split( '/\R/', (string) $raw );
 			return array_values( array_filter( array_map( 'trim', array_filter( (array) $lines, 'is_scalar' ) ), static fn ( string $line ): bool => $line !== '' ) );
@@ -544,7 +573,7 @@ JS
 		if ( $raw === '' ) {
 			return null;
 		}
-		if ( in_array( $type, [ 'number', 'range', 'angle', 'image', 'file', 'post_object', 'user', 'taxonomy', 'video', 'media' ], true ) ) {
+		if ( in_array( $type, [ 'number', 'range', 'angle', 'image', 'file', 'page_link', 'post_object', 'user', 'taxonomy', 'video', 'media' ], true ) ) {
 			return is_numeric( $raw ) ? 0 + $raw : $raw;
 		}
 		if ( $type === 'datetime' ) {

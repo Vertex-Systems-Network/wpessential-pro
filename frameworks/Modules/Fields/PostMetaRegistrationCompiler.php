@@ -27,11 +27,12 @@ final readonly class PostMetaRegistrationCompiler {
 		'oembed',
 		'nav_menu',
 		'sidebar',
+		'icon',
 	];
 
 	private const BOOLEAN_TYPES = [ 'true_false', 'switcher', 'checkbox' ];
 
-	private const INTEGER_REFERENCE_TYPES = [ 'image', 'file', 'media', 'video', 'post_object', 'user', 'taxonomy' ];
+	private const INTEGER_REFERENCE_TYPES = [ 'image', 'file', 'media', 'video', 'page_link', 'post_object', 'user', 'taxonomy' ];
 
 	private const INTEGER_LIST_TYPES = [ 'gallery', 'file_advanced', 'posts' ];
 
@@ -84,6 +85,9 @@ final readonly class PostMetaRegistrationCompiler {
 			throw new InvalidArgumentException( 'Post-meta storage requires a persisted stable Field UUID.' );
 		}
 
+		if ( in_array( $field['type'], [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ], true ) && ( $field['settings']['reference_only'] ?? false ) !== true ) {
+			throw new InvalidArgumentException( 'Owner-managed fields require an explicit reference-only storage contract.' );
+		}
 		$shape   = $this->storageShape( $field );
 		$metaKey = $field['key'];
 		$label   = $field['label'];
@@ -140,6 +144,9 @@ final readonly class PostMetaRegistrationCompiler {
 			];
 		}
 
+		if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
+			return [ 'type' => 'object', 'single' => true, 'item_type' => null, 'multi_row' => false ];
+		}
 		if ( $type === 'group' || $type === 'repeater' ) {
 			// One meta row holds the whole structure; the sanitizer validates every subfield.
 			return [

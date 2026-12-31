@@ -4,3 +4,5 @@
 - Isolate network user-pair relations in network storage, guard owner transitions and resolve query and mutation scopes consistently.
 - Separate paged CSV downloads from inline editing and test newly supported entity editors alongside protected read-only types.
 - Compile scalar, choice and entity-list storage shapes and support comment metadata on eligible comment edit screens.
+- Add named component inputs and validated object storage for visual, date-range, link, currency and quantity fields plus page and icon references.
+- Require explicit reference storage and verify object access before accepting user, term, menu, sidebar or page references.

@@ -522,6 +522,9 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		}
 	};
 
+	if ( [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( type ) ) {
+		bindTick( 'reference_only', 'Store an authorized reference only (required for native storage)', settings.reference_only === true, setting( 'reference_only' ) );
+	}
 	if ( [ 'user', 'taxonomy' ].includes( type ) ) {
 		bindTick( 'multiple', 'Allow several object IDs', settings.multiple === true, setting( 'multiple' ) );
 	}

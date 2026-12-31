@@ -808,6 +808,7 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 				} );
 			} );
 		}
+		if ( [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( type ) ) settings.reference_only = true;
 		const result: JsonObject = { uuid: null, key, label, type, settings, show_in_rest: false, rest_schema: 'auto' };
 		if ( typeof item.instructions === 'string' && item.instructions && item.instructions.length <= 500 && ! /[<>]/.test( item.instructions ) ) result.instructions = item.instructions;
 		return result;
@@ -1155,7 +1156,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			key: '',
 			label: descriptor.label,
 			type: descriptor.key,
-			settings: {},
+			settings: [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( String( descriptor.key ) ) ? { reference_only: true } : {},
 			show_in_rest: false,
 			rest_schema: 'auto',
 		};

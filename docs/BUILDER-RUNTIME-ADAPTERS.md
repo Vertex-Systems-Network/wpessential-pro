@@ -9,3 +9,5 @@ Additional editors store IDs or plain text via existing Fields writes. List edit
 Network scope is for user-to-user definitions owned and managed on the network main site by an actor with manage_network_users. Edge and revision rows use the network ID and site zero. Create a new definition for ownership changes after publication. Site-local post, comment and term IDs are never interpreted across sites. Existing tables support both keys. No site edges are moved automatically.
 
 Choose Comments and a parent post type to bind comment metadata on the WordPress comment edit screen. Saves require edit_comment, a valid screen nonce and an applicable published group. Existing term, user and post groups are unchanged.
+
+Reference-only mode validates owner access without editing referenced records. Existing owner-bound definitions do not opt in automatically. Named component inputs accept full objects. Date ranges require an ordered pair, colors use hex, money uses an amount and a three-letter currency code.
