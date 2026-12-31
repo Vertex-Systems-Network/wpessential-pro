@@ -99,6 +99,18 @@ final readonly class RelationDefinitionAbilityHandler implements AbilityHandlerI
 			$payload = $this->preserveOmittedAdvancedPolicies( $payload, $existing->payload );
 		}
 
+		// An omitted key preserves the previous policy. An explicit null resets it.
+		foreach ( [ 'deletion_policy', 'rest_policy', 'multisite_scope' ] as $key ) {
+			if ( ! array_key_exists( $key, $payload ) ) {
+				continue;
+			}
+			if ( $payload[ $key ] === null ) {
+				unset( $payload[ $key ] );
+			} elseif ( is_array( $payload[ $key ] ) && $payload[ $key ] !== [] && ! array_is_list( $payload[ $key ] ) && is_array( $existing?->payload[ $key ] ?? null ) ) {
+				$payload[ $key ] += $existing->payload[ $key ];
+			}
+		}
+
 		$status = $this->statusFromInput( $input, $existing?->status ?? DefinitionStatus::Draft );
 		$this->assertValidationAllowsMutation(
 			$this->validation->validate(

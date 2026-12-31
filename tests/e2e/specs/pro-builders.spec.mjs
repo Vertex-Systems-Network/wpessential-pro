@@ -128,6 +128,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       const mode = root.locator('#wpessential-fields-storage-mode');
       if (evidenceDir && target) await mode.selectOption('native_'+target+'_meta');
       const extra = {
+        textarea: {counter_mode:'words',counter_limit:'25',counter_label:'Summary words'},
         range: {min:'2',max:'20',step:'0.5'},
         date: {min_date:'2026-01-01',max_date:'2026-12-31',allowed_days:'1, 3, 5',excluded_dates:'2026-05-01'},
         datetime: {min_datetime:'2026-01-01T01:30',max_datetime:'2026-12-31T12:30'},
@@ -144,13 +145,14 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         if (type==='text') await at('cloneable').check();
         if (type==='date') await at('precision').selectOption('day');
         if (type==='group' || type==='repeater') await panel.getByRole('button',{name:'Add subfield'}).click();
+        if (type==='textarea') await at('counter_enforce').check();
         if (type==='group') await at('start_collapsed').check();
         if (type==='repeater') {
           await at('allow_reorder').check();
           await at('allow_duplicate').check();
         }
         for (const [key,value] of Object.entries(extra)) {
-          if (['input_type','text_pattern','row_layout'].includes(key)) await at(key).selectOption(value);
+          if (['input_type','text_pattern','row_layout','counter_mode'].includes(key)) await at(key).selectOption(value);
           else await at(key).fill(value);
         }
       }
@@ -164,6 +166,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       await expect(root).toHaveAttribute('data-wpessential-enhanced', 'ready');
       if (evidenceDir && extra) {
         for (const [key,value] of Object.entries(extra)) await expect(at(key)).toHaveValue(value);
+        if (type==='textarea') await expect(at('counter_enforce')).toBeChecked();
         if (type==='group') await expect(at('start_collapsed')).toBeChecked();
         if (type==='repeater') {
           await expect(at('allow_reorder')).toBeChecked();
@@ -171,6 +174,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         }
         if (target) await expect(mode).toHaveValue('native_'+target+'_meta');
         const ids = {
+          textarea:['market.counter_mode','market.counter_limit','market.counter_enforce','market.counter_label'],
           range:['option.range_min','option.range_max','option.range_step'],
           date:['option.date_min','option.date_max','option.advanced_date_excluded_dates','option.advanced_date_allowed_days'],
           datetime:['option.datetime_min','option.datetime_max'],
@@ -309,6 +313,8 @@ test('Relations: create, reload, edit, delete', async ({ page, audit }) => {
       await test.info().attach('relations-workspace', { body: await form.screenshot(), contentType: 'image/png' });
     }
     await fillAll(form, { relation_key: key, title: 'E2E relation', from_type: 'post', to_type: 'post', from_subtype: 'post', to_subtype: 'page', from_min: '0', to_min: '0', from_max: '5', to_max: '5', status: 'draft', reciprocal: null });
+    const policies={delete_from:'restrict',delete_to:'detach',rest_read:'deny',scope:'network'};
+    for(const [key,value] of Object.entries(policies)) await form.locator('[name="'+key+'"]').selectOption(value);
     entered = await snapshot(form);
     await page.getByRole('button', { name: 'Save relation' }).click();
     await expect(body(page)).not.toContainText(/critical error|Sorry, you are not allowed/);
@@ -320,10 +326,16 @@ test('Relations: create, reload, edit, delete', async ({ page, audit }) => {
     await page.locator('tr').filter({ hasText: key }).getByRole('link', { name: /Edit/ }).first().click();
     await expect(form.locator('[name="relation_key"]')).toHaveValue(key);
     await expect(form.locator('[name="title"]')).toHaveValue('E2E relation');
+    const policies={delete_from:'restrict',delete_to:'detach',rest_read:'deny',scope:'network'};
+    for(const [key,value] of Object.entries(policies)) await expect(form.locator('[name="'+key+'"]')).toHaveValue(value);
+    if (evidenceDir) writeFileSync(resolve(evidenceDir,'relation-policies.json'),JSON.stringify([
+      'relations.lifecycle.delete_from_object','relations.lifecycle.delete_to_object','relations.marketaudit.rest_read_policy','relations.scope.multisite'
+    ]));
     captureControls('relations', entered, await snapshot(form));
     expect(changed(entered, await snapshot(form), /^(id|expected_revision|relation_key)$/)).toEqual([]);
   });
   await audit('relations', 'publish and manage a connection', async () => {
+    for (const name of ['delete_from','delete_to','rest_read','scope']) await form.locator('[name="'+name+'"]').selectOption('');
     await form.locator('select[name=status]').selectOption('published');
     await page.getByRole('button', { name: 'Save relation' }).click();
     await expect(page.locator('tr').filter({ hasText: key })).toContainText(/publish/i);
@@ -334,6 +346,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
   const name = `E2E columns ${RUN}`;
   const root = page.locator('#wpessential-columns-root');
   let entered = {};
+  let originalId;
   await audit('admin-columns', 'create with every option set', async () => {
     await openAdmin(page, 'wpessential-admin-columns');
     await page.getByRole('button', { name: 'Add Column' }).click();
@@ -345,6 +358,8 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await card.evaluate(node => { node.open = true; });
     await card.getByLabel('Maximum text characters').fill('47');
     await card.getByLabel('Empty cell text').fill('No data');
+    await card.getByLabel('Preview list separator').fill(' / ');
+    await card.getByLabel('Preview display style').selectOption('percentage');
     await card.getByLabel('Text suffix').fill(' kg');
     await card.getByLabel('Show ellipsis for shortened text').uncheck();
     await card.getByLabel('Show full text on hover').uncheck();
@@ -357,6 +372,8 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await openAdmin(page, 'wpessential-admin-columns');
     const row = page.locator('#wpessential-columns-saved-views tbody tr').filter({ hasText: name });
     await expect(row).toHaveCount(1); // The server-backed list loads after the page.
+    originalId=await row.getAttribute('data-wpe-view-id');
+    expect(originalId).toBeTruthy();
     await verifyListingSettings(page, 'wpessential-columns-saved-views', row, test.info());
     await row.hover(); // Shared CPT row actions become interactive on hover/focus.
     await row.locator('[data-wpe-open-view]').click();
@@ -367,6 +384,9 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     await card.evaluate(node => { node.open = true; });
     await expect(card.getByLabel('Maximum text characters')).toHaveValue('47');
     await expect(card.getByLabel('Empty cell text')).toHaveValue('No data');
+    await expect(card.getByLabel('Preview list separator')).toHaveValue(' / ');
+    await expect(card.getByLabel('Preview display style')).toHaveValue('percentage');
+    await expect(root.locator('#wpessential-columns-target')).toHaveValue('post');
     await expect(card.getByLabel('Text suffix')).toHaveValue(' kg');
     await expect(card.getByLabel('Show ellipsis for shortened text')).not.toBeChecked();
     await expect(card.getByLabel('Show full text on hover')).not.toBeChecked();
@@ -374,7 +394,7 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
     expect(changed(entered, reopened, /saved-view|-\d+$/)).toEqual([]);
     expect(columns(reopened)).toEqual(columns(entered));
     captureControls('columns', entered, reopened);
-    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'columns-verified.json'), JSON.stringify(['columns.text.truncate','columns.text.suffix','columns.text.empty_fallback','columns.text.tooltip','columns.text.ellipsis']));
+    if (evidenceDir) writeFileSync(resolve(evidenceDir, 'columns-verified.json'), JSON.stringify(['columns.text.separator','columns.format.percentage','columns.view.target_key','columns.text.truncate','columns.text.suffix','columns.text.empty_fallback','columns.text.tooltip','columns.text.ellipsis']));
     if (process.env.WPE_SCHEMA_PAIR === '1') {
       const title = page.locator('#wpessential-columns-view-name');
       await verifyWorkspace(page, 'Local changes', true);
@@ -390,6 +410,25 @@ test('Admin Columns: save a Column Set and reload it', async ({ page, audit }) =
       await dialog.getByRole('button', { name: 'Discard changes' }).click();
       await expect(title).toHaveValue(name);
     }
+  });
+  if(evidenceDir) await audit('admin-columns','preview styles persist on successive revisions',async()=>{
+    test.setTimeout(300000);
+    const ids=[];
+    for (const style of ['currency','progress','rating','relative_time','percentage']) {
+      const layout=root.locator('details.wpessential-columns__layout').first();
+      await layout.evaluate(node=>{node.open=true;});
+      await layout.getByLabel('Preview display style').selectOption(style);
+      await page.getByRole('button',{name:'Save Column Set'}).click();
+      await expect(root.getByText(/Column Set saved as revision \d+/).first()).toBeVisible();
+      await openAdmin(page,'wpessential-admin-columns');
+      const row=page.locator('#wpessential-columns-saved-views tbody tr[data-wpe-view-id="'+originalId+'"]');
+      await row.hover();
+      await row.locator('[data-wpe-open-view]').click();
+      await expect(root.getByText(/^Opened .* at revision \d+/)).toBeVisible();
+      await expect(layout.getByLabel('Preview display style')).toHaveValue(style);
+      ids.push('columns.format.'+style);
+    }
+    writeFileSync(resolve(evidenceDir,'style-revisions.json'),JSON.stringify(ids));
   });
   await audit('admin-columns', 'columns appear on the Posts list', async () => {
     await page.goto(`${BASE}/wp-admin/edit.php`);
@@ -639,6 +678,29 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
       for (const event of ['input','change']) el.dispatchEvent(new Event(event,{bubbles:true}));
     },value);
   }
+  const setOption = async (id,value) => form.locator('#wpessential-cpt-'+id).evaluate((element,value)=>{
+    element.value=value;
+    for(const event of ['input','change']) element.dispatchEvent(new Event(event,{bubbles:true}));
+  },value);
+  await setOption('opt-permalink','');
+  await setOption('permalink-pattern','');
+  await setOption('opt-rewrite','false');
+  const preview = form.locator('[data-wpessential-cpt-url-preview]');
+  await expect(preview).toContainText('?post_type='+builder.key+'&p=123');
+  await setOption('opt-rewrite','custom');
+  await setOption('rewrite-slug','audit-books');
+  await expect(preview).toContainText('/audit-books/example/');
+  await setOption('opt-template','core/paragraph');
+  await setOption('opt-template_lock','insert');
+  await setOption('opt-meta_box_provider','wordpress.disabled');
+  await setOption('opt-automatic_labels','true');
+  // Keep evidence of the pinned Free regression separate from successful saves.
+  const notes = form.locator('[data-wpessential-cpt-editor-notes]');
+  await notes.evaluate(node=>{if(!node.checked) node.click();});
+  await page.locator('#wpessential-cpt-validate').click();
+  await expect(page.locator('#wpessential-cpt-validation')).toContainText('Unsupported CPT editor support "editor_notes"');
+  console.log('PINNED_FREE_LIMITATION editor_notes rejected during validation');
+  await form.locator('[data-wpessential-cpt-editor-notes]').evaluate(node=>{if(node.checked) node.click();});
   const support = ['Custom fields','Page attributes','Post formats'];
   for (const label of support) {
     const box = form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'));
@@ -653,11 +715,46 @@ if (evidenceDir) test('Runtime option inventory: CPT expert round trip', async (
   await clickRowAction(row,'Edit');
   await expect(page.locator('#wpessential-cpt-name')).toHaveValue(builder.plural);
   await page.getByRole('radio',{name:'Expert',exact:true}).click();
+  await expect(form.locator('#wpessential-cpt-opt-rewrite')).toHaveValue('custom');
+  await expect(form.locator('#wpessential-cpt-rewrite-slug')).toHaveValue('audit-books');
+  await expect(form.locator('#wpessential-cpt-opt-template_lock')).toHaveValue('insert');
+  await expect(form.locator('#wpessential-cpt-opt-meta_box_provider')).toHaveValue('wordpress.disabled');
+  await expect(preview).toContainText('/audit-books/example/');
+  await expect(form.locator('#wpessential-cpt-opt-automatic_labels')).toHaveValue('true');
+  await expect(form.locator('[data-wpessential-cpt-editor-notes]')).not.toBeChecked();
   const reopened=await snapshot(form);
   expect(changed(entered,reopened,/-(id|revision|key)|-level-(essential|expert)$/)).toEqual([]);
   for (const label of support) await expect(form.getByLabel(label,{exact:true}).and(form.locator('input[type=checkbox]'))).toBeChecked();
-  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
+  await page.locator('#wpessential-cpt-validate').click();
+  const args = page.locator('[data-wpessential-cpt-effective-args]');
+  await expect(args).toContainText('audit-books');
+  const resolved=JSON.parse(await args.textContent());
+  expect(resolved.rewrite.slug).toBe('audit-books');
+  expect(resolved.template_lock).toBe('insert');
+  expect(Object.values(resolved.supports)).toContain('editor');
+  writeFileSync(resolve(evidenceDir,'cpt-verified.json'),JSON.stringify(['cpt.soft.labels_autogenerate','cpt.editor.template_lock','cpt.urls.rewrite_enabled','cpt.urls.rewrite_slug','cpt.expert.meta_box_callback','cpt.supports.custom_fields','cpt.supports.page_attributes','cpt.supports.post_formats']));
   captureControls('cpt',entered,reopened);
+  await openAdmin(page,builder.list);
+  await page.locator('[data-wpe-cptui-import]').first().click();
+  const imported='imp_'+RUN;
+  const dialog=page.getByRole('dialog',{name:'Import a Custom Post Type from CPT UI JSON'});
+  await dialog.locator('textarea').fill(JSON.stringify({[imported]:{
+    name:imported,label:'Journal entries',singular_label:'Journal entry',public:'true',
+    rewrite:'true',rewrite_slug:'journal-'+RUN,rewrite_withfront:'false',supports:['title','editor']
+  }}));
+  await dialog.getByRole('button',{name:'Preview import'}).click();
+  const create=dialog.getByRole('button',{name:'Create draft'});
+  await expect(create).toBeEnabled();
+  page.once('dialog',async prompt=>{
+    if(prompt.message().includes('Create a new draft'))await prompt.accept();
+    else await prompt.dismiss();
+  });
+  await create.click();
+  await expect(page.locator('#wpessential-cpt-key')).toHaveValue(imported);
+  await page.reload();
+  await expect(page.locator('#wpessential-cpt-name')).toHaveValue('Journal entries');
+  await expect(page.locator('#wpessential-cpt-rewrite-slug')).toHaveValue('journal-'+RUN);
+  writeFileSync(resolve(evidenceDir,'cpt-import.json'),JSON.stringify(['cpt.compat.import_cpt_ui']));
 });
 
 if (evidenceDir) test('Provider settings survive a real draft save and reopen', async ({page}) => {

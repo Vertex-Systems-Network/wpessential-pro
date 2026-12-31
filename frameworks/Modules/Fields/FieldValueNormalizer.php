@@ -95,6 +95,13 @@ final class FieldValueNormalizer {
 		$settings = $field['settings'];
 		$trim     = $this->boolSetting( $settings, 'trim', in_array( $field['type'], [ 'text', 'email', 'url' ], true ) );
 		$value    = $trim ? trim( $value ) : $value;
+		if ( ( $settings['counter_enforce'] ?? false ) === true ) {
+			$pattern = ( $settings['counter_mode'] ?? '' ) === 'words' ? '/\S+/u' : '/./us';
+			$count = preg_match_all( $pattern, str_replace( [ "\r\n", "\r" ], "\n", $value ) );
+			if ( $count === false || $count > ( $settings['counter_limit'] ?? 0 ) ) {
+				throw new InvalidArgumentException( 'Value exceeds the configured counter limit.' );
+			}
+		}
 		$length   = function_exists( 'mb_strlen' ) ? mb_strlen( $value ) : strlen( $value );
 		$min      = $this->optionalNonNegativeInt( $settings['min_length'] ?? null, 'min_length' );
 		$max      = $this->optionalNonNegativeInt( $settings['max_length'] ?? ( $settings['maxlength'] ?? null ), 'max_length' );

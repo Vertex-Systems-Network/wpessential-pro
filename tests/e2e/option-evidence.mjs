@@ -78,6 +78,56 @@ try {
 } finally {
     wp_delete_attachment($attachment,true);
 }
+
+$cptRepo = new \WPEssential\Platform\Definitions\InMemoryDefinitionRepository();
+$providers = new \WPEssential\Platform\WordPress\Registrations\PostTypeRuntimeProviderRegistry();
+$providers->registerSupportArgumentSchema('editor','audit.editor','Audit editor',[
+  'limit'=>['label'=>'Limit','type'=>'integer','min'=>1,'max'=>1000]
+]);
+$projector = new \WPEssential\Modules\CustomPostTypes\CustomPostTypeDefinitionProjector($providers);
+$validator = new \WPEssential\Modules\CustomPostTypes\CustomPostTypeValidationService($cptRepo,$projector);
+$writer = new \WPEssential\Modules\CustomPostTypes\CustomPostTypeAbilityHandler($cptRepo,$projector,$validator,\WPEssential\Modules\CustomPostTypes\CustomPostTypeAbilityHandler::SAVE);
+$preview = new \WPEssential\Modules\CustomPostTypes\CustomPostTypeCptUiImportHandler($validator,$writer);
+$commit = new \WPEssential\Modules\CustomPostTypes\CustomPostTypeCptUiImportHandler($validator,$writer,true);
+$ctx = new \WPEssential\Platform\Auth\ExecutionContext(new \WPEssential\Platform\Auth\Principal(42),1,\WPEssential\Platform\Auth\ExecutionChannel::Ui);
+$source=wp_json_encode(['audit_entry'=>['name'=>'audit_entry','label'=>'Entries','singular_label'=>'Entry','public'=>'true','rewrite'=>'true','rewrite_slug'=>'library/entries','supports'=>['title','editor']]]);
+$check=$preview->handle(['source'=>$source],$ctx);
+if (!$check['valid'] || $cptRepo->byType('post_type')) throw new RuntimeException('CPT UI preview was invalid or wrote data');
+$saved=$commit->handle(['source'=>$source,'confirmed'=>true,'source_hash'=>$check['source_hash']],$ctx);
+$draft=$cptRepo->get($saved['definition']['id']);
+if ($draft->status->value!=='draft' || $draft->payload['rewrite']['slug']!=='library/entries') throw new RuntimeException('Draft import failed');
+$project = static fn($data)=>$projector->project(new \WPEssential\Platform\Definitions\Definition(
+ id:$draft->id,slug:$draft->slug,type:$draft->type,schemaVersion:1,ownerSurfaceId:1,
+ status:\WPEssential\Platform\Definitions\DefinitionStatus::Published,payload:$data
+));
+$payload=['post_type_key'=>'audit_entry','name'=>'Entries','singular_name'=>'Entry','supports'=>['title','editor'],
+ 'support_arguments'=>['editor'=>['provider_id'=>'audit.editor','values'=>['limit'=>120]]],
+ 'template'=>['core/paragraph'],'template_lock'=>'insert','rewrite'=>['slug'=>'library/entries'],'meta_box_provider'=>'wordpress.disabled'];
+$registration=$project($payload);
+$args=$providers->apply($registration->payload);
+if ($args['supports']['editor']['limit']!==120 || $args['template_lock']!=='insert' || $args['register_meta_box_cb']!==false || $args['labels']['edit_item']!=='Edit Entry') throw new RuntimeException('Projected CPT arguments disagree');
+$payload['rewrite']=false;
+$payload['automatic_labels']=false;
+$plain=$project($payload)->payload;
+if ($plain['rewrite']!==false || isset($plain['labels']['edit_item'])) throw new RuntimeException('CPT default reset failed');
+$payload['meta_box_provider']='unknown.editor';
+$reject(fn()=>$project($payload));
+echo "CPT_PROJECTION_PASS\n";
+
+$policies=new \WPEssential\Modules\Relations\RelationRuntimePolicySupport();
+$unsupported=$policies->issues(['deletion_policy'=>['from_object'=>'restrict','to_object'=>'detach'],'rest_policy'=>['expose'=>false],'multisite_scope'=>'network']);
+foreach (['rest_policy','deletion_policy','multisite_scope'] as $key) {
+    if (!in_array($key,array_column($unsupported,'field'),true)) throw new RuntimeException('Unexpected runtime permission: '.$key);
+}
+if ($policies->issues(['multisite_scope'=>'site'])) throw new RuntimeException('Site reset blocked');
+
+$words=$build('textarea',['counter_mode'=>'words','counter_enforce'=>true,'counter_limit'=>2]);
+$values->normalize($words,"واحد  دو");
+$reject(fn()=>$values->normalize($words,"one two three"));
+$chars=$build('text',['counter_mode'=>'characters','counter_enforce'=>true,'counter_limit'=>2]);
+$values->normalize($chars,"A🙂");
+$reject(fn()=>$values->normalize($chars,"A🙂B"));
+$reject(fn()=>$build('text',['counter_mode'=>'words','counter_enforce'=>true]));
 echo "FIELD_LIMITS_PASS\n";
 
 $index = [];
@@ -93,7 +143,7 @@ foreach (["cpt","fields","columns","relations"] as $name) {
 echo "WPE_REGISTRY_START".base64_encode(wp_json_encode($index))."WPE_REGISTRY_END";
 `;
 const response = execFileSync('npx',['--yes','@wordpress/env@12.1.0','run','cli','wp','eval',`eval(base64_decode("${Buffer.from(cli).toString('base64')}"));`],{encoding:'utf8',maxBuffer:4194304});
-assert.ok(response.includes('FIELD_LIMITS_PASS'));
+assert.ok(response.includes('FIELD_LIMITS_PASS') && response.includes('CPT_PROJECTION_PASS'));
 console.log('FIELD_LIMITS_PASS');
 const capture = response.match(/WPE_REGISTRY_START([A-Za-z0-9+/=]+)WPE_REGISTRY_END/);
 assert.ok(capture,'No WordPress option registry response');
@@ -136,11 +186,16 @@ for (const row of rows) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
-  for (const surface of ['profile-verified','cpt-verified','advanced-verified','verified-range','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
+  for (const surface of ['profile-verified','cpt-verified','cpt-import','advanced-verified','verified-range','verified-textarea','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
     assert.ok(controls[surface]?.length, 'Missing editor assertion '+surface);
     if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }
   if (controls['field-instructions']?.includes(row.id)) matches.push(['fields', 'reopened description']);
+  if(controls['relation-policies']?.includes(row.id)) {
+    matches.push(['relations','draft only, reopened before reset']);
+    row.execution='Non-default policy rejected at publish by runtime guard';
+  }
+  if(controls['style-revisions']?.includes(row.id)) matches.push(['columns','saved preview style on a new revision and reloaded']);
   if (controls['columns-verified']?.includes(row.id)) matches.push(['columns',row.id]);
   if (controls['provider-roundtrip']?.includes(row.id)) matches.push(['imported settings','saved and reopened']);
   const preview = controls['provider-previews']?.some(p=>row.id==='fields.compat_'+p+'_import');
@@ -153,11 +208,21 @@ for (const row of rows) {
   if (['fields.compat.dry_run','fields.compat.mapping_preview'].includes(row.id) && controls['profile-verified']?.length) {
     row.execution = 'Preview checked before append and cancellation left the draft unchanged';
   }
+  const cptChecks = {
+    'cpt.compat.import_cpt_ui':'Confirmed draft reloaded through WordPress and verified separately in an isolated repository',
+    'cpt.soft.labels_autogenerate':'Automatic label generated and reset in the Free projector',
+    'cpt.soft.effective_args_preview':'Editor preview JSON matched the saved rewrite, block lock and editor support',
+    'cpt.soft.url_preview':'Plain and custom URLs checked in browser before and after reopening',
+    'cpt.supports.feature_args':'Registered schema projected in PHP. Editor Notes failed in the pinned Free browser fixture.'
+  };
+  if(cptChecks[row.id]) row.execution=cptChecks[row.id];
   row.evidence = matches;
   row.persistence = matches.length ? 'saved-and-reloaded' : preview ? 'preview-only' : 'unverified';
 
 }
 assert.deepEqual(controls['field-instructions'], ['fields.field.instructions']);
+assert.equal(controls['style-revisions']?.length,5);
+assert.equal(controls['relation-policies']?.length,4);
 assert.ok(controls['columns-verified'].includes('columns.text.truncate'));
 const restoredControlKeys = Object.fromEntries(Object.entries(controls).filter(([key]) =>
   ['cpt','columns','relations'].includes(key) || /^fields-/.test(key)));

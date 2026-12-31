@@ -1940,15 +1940,16 @@ function wirePreview(
 	const paint = ( node: HTMLElement ): void => {
 		const value = values.get( node );
 		if ( ! value ) return;
-		const chars = Array.from( value.raw );
 		const layout = value.layout;
+		const formatted = formatPreviewValue( value.raw, layout );
+		const chars = Array.from( formatted );
 		const limit = shorten.checked && ! plain.checked ? value.limit : 0;
 		const truncated = limit > 0 && Number.isInteger( limit ) && chars.length > limit;
-		const text = truncated ? chars.slice( 0, limit ).join( '' ) + ( layout?.ellipsis !== false ? '…' : '' ) : value.raw;
+		const text = truncated ? chars.slice( 0, limit ).join( '' ) + ( layout?.ellipsis !== false ? '…' : '' ) : formatted;
 		const suffix = typeof layout?.suffix === 'string' ? layout.suffix : '';
 		const fallback = typeof layout?.empty_fallback === 'string' ? layout.empty_fallback : '';
 		node.textContent = plain.checked ? value.raw : value.raw ? text + suffix : fallback;
-		if ( truncated && layout?.tooltip !== false ) node.title = value.raw;
+		if ( truncated && layout?.tooltip !== false ) node.title = formatted;
 		else node.removeAttribute( 'title' );
 	};
 	presentation.addEventListener( 'input', () => {
@@ -2836,4 +2837,32 @@ if ( document.readyState === 'loading' ) {
 	document.addEventListener( 'DOMContentLoaded', boot, { once: true } );
 } else {
 	boot();
+}
+
+/** Format display text only. Never mutate stored values, exports or inline edits. */
+export function formatPreviewValue( raw: string, layout?: JsonObject, now = Date.now() ): string {
+	if ( ! layout || ! raw.trim() ) return raw;
+	const style = layout.display_style;
+	if ( style === 'relative_time' && /^\d{4}-\d{2}-\d{2}T/.test( raw ) ) {
+		const time = Date.parse( raw );
+		if ( Number.isFinite( time ) ) {
+			const minutes = ( time - now ) / 60000;
+			const unit = Math.abs( minutes ) < 60 ? 'minute' : Math.abs( minutes ) < 1440 ? 'hour' : 'day';
+			return new Intl.RelativeTimeFormat( undefined, { numeric: 'auto' } ).format( Math.round( minutes / ( unit === 'minute' ? 1 : unit === 'hour' ? 60 : 1440 ) ), unit );
+		}
+	}
+	const n = Number( raw );
+	if ( /^-?\d+(?:\.\d+)?$/.test( raw ) && Number.isFinite( n ) ) {
+		if ( style === 'percentage' ) return new Intl.NumberFormat( undefined, { style: 'percent', maximumFractionDigits: 2 } ).format( n );
+		if ( style === 'currency' ) return new Intl.NumberFormat( undefined, { style: 'currency', currency: 'USD' } ).format( n );
+		if ( style === 'progress' && n >= 0 && n <= 100 ) return '▰'.repeat( Math.round( n / 10 ) ) + '▱'.repeat( 10 - Math.round( n / 10 ) ) + ' ' + n + '%';
+		if ( style === 'rating' && n >= 0 && n <= 5 && Number.isInteger( n ) ) return '★'.repeat( n ) + '☆'.repeat( 5 - n );
+	}
+	if ( typeof layout.separator === 'string' && layout.separator && raw.startsWith( '[' ) ) {
+		try {
+			const list: unknown = JSON.parse( raw );
+			if ( Array.isArray( list ) && list.every( item => typeof item === 'string' || typeof item === 'number' ) ) return list.join( layout.separator );
+		} catch { return raw; }
+	}
+	return raw;
 }
