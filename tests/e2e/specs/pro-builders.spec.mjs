@@ -130,6 +130,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       const extra = {
         url: {allowed_schemes:'https'},
         textarea: {counter_mode:'words',counter_limit:'25',counter_label:'Summary words'},
+        angle: {min:'-90',max:'90',step:'2.5'},
         range: {min:'2',max:'20',step:'0.5'},
         date: {min_date:'2026-01-01',max_date:'2026-12-31',allowed_days:'1, 3, 5',excluded_dates:'2026-05-01'},
         datetime: {min_datetime:'2026-01-01T01:30',max_datetime:'2026-12-31T12:30'},
@@ -177,6 +178,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         const ids = {
           url:['behavior.validation_url'],
           textarea:['market.counter_mode','market.counter_limit','market.counter_enforce','market.counter_label'],
+          angle:['option.angle_range','option.angle_step'],
           range:['option.range_min','option.range_max','option.range_step'],
           date:['option.date_min','option.date_max','option.advanced_date_excluded_dates','option.advanced_date_allowed_days'],
           datetime:['option.datetime_min','option.datetime_max'],

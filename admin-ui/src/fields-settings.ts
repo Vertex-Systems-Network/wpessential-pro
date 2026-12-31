@@ -602,7 +602,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	if ( type === 'textarea' ) {
 		bindNumber( 'rows', 'Visible rows (1–100)', settings.rows, true, setting( 'rows' ) );
 	}
-	if ( type === 'number' || type === 'range' ) {
+	if ( type === 'number' || type === 'range' || type === 'angle' ) {
 		bindNumber( 'step', 'Step from minimum or zero', settings.step, false, setting( 'step' ) );
 	}
 	if ( type === 'date' ) {
@@ -666,7 +666,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		} );
 		grid.append( labelled( 'Allowed URL schemes', schemes, 'Choose only the certified http and https schemes; use one or both.' ) );
 	}
-	if ( type === 'number' || type === 'range' ) {
+	if ( type === 'number' || type === 'range' || type === 'angle' ) {
 		bindTick( 'integer', 'Whole numbers only', settings.integer === true, setting( 'integer' ) );
 		bindNumber( 'min', 'Minimum value', settings.min, false, setting( 'min' ) );
 		bindNumber( 'max', 'Maximum value', settings.max, false, setting( 'max' ) );

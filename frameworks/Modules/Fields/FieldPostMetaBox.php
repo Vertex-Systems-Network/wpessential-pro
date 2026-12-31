@@ -43,6 +43,7 @@ final class FieldPostMetaBox {
 		'url'        => 'url',
 		'color'      => 'color',
 		'range'      => 'number',
+		'angle'      => 'number',
 		'true_false' => 'checkbox',
 		// shortcut: image/file take an attachment ID, upgrade to the media modal picker later.
 		'image'      => 'number',
@@ -127,7 +128,7 @@ final class FieldPostMetaBox {
 				echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="0"><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( (bool) $value, true, false ) . '>';
 			} else {
 				$limits = '';
-				if ( in_array( $type, [ 'number', 'range', 'date' ], true ) ) {
+				if ( in_array( $type, [ 'number', 'range', 'angle', 'date' ], true ) ) {
 					$settings = $field['settings'] ?? [];
 					$lower = $settings[ $type === 'date' ? 'min_date' : 'min' ] ?? null;
 					$upper = $settings[ $type === 'date' ? 'max_date' : 'max' ] ?? null;
@@ -151,7 +152,7 @@ final class FieldPostMetaBox {
 					}
 				}
 				$shown = $type === 'datetime' ? self::localDateTime( $value ) : ( is_scalar( $value ) ? (string) $value : '' );
-				echo '<input class="regular-text" type="' . esc_attr( $inputType ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
+				echo '<input class="regular-text" type="' . esc_attr( $inputType ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range', 'angle' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
 			}
 			if ( in_array( $type, [ 'text', 'textarea' ], true ) && isset( $field['settings']['counter_mode'] ) ) {
 				$counter = $field['settings'];
@@ -498,7 +499,7 @@ JS
 		if ( $raw === '' ) {
 			return null;
 		}
-		if ( in_array( $type, [ 'number', 'range', 'image', 'file' ], true ) ) {
+		if ( in_array( $type, [ 'number', 'range', 'angle', 'image', 'file' ], true ) ) {
 			return is_numeric( $raw ) ? 0 + $raw : $raw;
 		}
 		if ( $type === 'datetime' ) {

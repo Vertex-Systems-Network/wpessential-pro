@@ -172,7 +172,17 @@ final class FieldDefinitionNormalizer {
 				throw new InvalidArgumentException( 'Textarea height cannot exceed 100 rows.' );
 			}
 		}
-		if ( in_array( $type, [ 'number', 'range' ], true ) && isset( $settings['step'] ) && $settings['step'] !== 'any' ) {
+		if ( $type === 'angle' ) {
+			foreach ( [ 'min', 'max' ] as $bound ) {
+				if ( isset( $settings[ $bound ] ) && ( ! is_numeric( $settings[ $bound ] ) || ! is_finite( (float) $settings[ $bound ] ) ) ) {
+					throw new InvalidArgumentException( 'Angle bounds must be finite numbers.' );
+				}
+			}
+			if ( isset( $settings['min'], $settings['max'] ) && $settings['min'] > $settings['max'] ) {
+				throw new InvalidArgumentException( 'Angle minimum exceeds maximum.' );
+			}
+		}
+		if ( in_array( $type, [ 'number', 'range', 'angle' ], true ) && isset( $settings['step'] ) && $settings['step'] !== 'any' ) {
 			$step = $settings['step'];
 			if ( ! is_numeric( $step ) || ! is_finite( (float) $step ) || (float) $step <= 0 ) {
 				throw new InvalidArgumentException( 'Numeric step must be positive and finite.' );

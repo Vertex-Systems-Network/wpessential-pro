@@ -19,12 +19,14 @@ $reject = static function ($attempt) {
     try { $attempt(); } catch (InvalidArgumentException $expected) { return; }
     throw new RuntimeException("Invalid field input was accepted.");
 };
-foreach (["number","range"] as $type) {
+foreach (["number","range","angle"] as $type) {
     $field = $build($type,["min"=>-1,"max"=>5,"step"=>0.2]);
     foreach ([-1,0.2,5] as $good) $values->normalize($field,$good);
     foreach ([-2,0.1,6] as $bad) $reject(fn() => $values->normalize($field,$bad));
     $reject(fn() => $build($type,["step"=>0]));
 }
+$reject(fn()=>$build("angle",["min"=>3,"max"=>2]));
+$reject(fn()=>$values->normalize($build("angle",[]),"1e500"));
 $dates = $build("date",["min_date"=>"2024-02-29","max_date"=>"2024-03-02"]);
 foreach (["2024-02-29","2024-03-02"] as $good) $values->normalize($dates,$good);
 foreach (["2024-02-28","2024-03-03"] as $bad) $reject(fn() => $values->normalize($dates,$bad));
@@ -249,7 +251,7 @@ for (const row of rows) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
-  for (const surface of ['profile-verified','cpt-verified','cpt-import','advanced-verified','verified-url','verified-precision','verified-range','verified-textarea','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
+  for (const surface of ['profile-verified','cpt-verified','cpt-import','advanced-verified','verified-url','verified-precision','verified-angle','verified-range','verified-textarea','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
     assert.ok(controls[surface]?.length, 'Missing editor assertion '+surface);
     if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }
@@ -296,4 +298,4 @@ assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
 console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
 for (const key of ['relations','columns','columns-verified','cpt','provider-previews','provider-roundtrip','fields-text']) assert.ok(controls[key]?.length, 'Missing runtime capture '+key);
-assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,18);
+assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,19);
