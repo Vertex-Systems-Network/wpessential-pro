@@ -130,6 +130,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
       const extra = {
         url: {allowed_schemes:'https'},
         textarea: {counter_mode:'words',counter_limit:'25',counter_label:'Summary words'},
+        angle: {min:'-90',max:'90',step:'2.5'},
         range: {min:'2',max:'20',step:'0.5'},
         date: {min_date:'2026-01-01',max_date:'2026-12-31',allowed_days:'1, 3, 5',excluded_dates:'2026-05-01'},
         datetime: {min_datetime:'2026-01-01T01:30',max_datetime:'2026-12-31T12:30'},
@@ -177,6 +178,7 @@ test('Custom Fields: every field type with every setting', async ({ page, audit 
         const ids = {
           url:['behavior.validation_url'],
           textarea:['market.counter_mode','market.counter_limit','market.counter_enforce','market.counter_label'],
+          angle:['option.angle_range','option.angle_step'],
           range:['option.range_min','option.range_max','option.range_step'],
           date:['option.date_min','option.date_max','option.advanced_date_excluded_dates','option.advanced_date_allowed_days'],
           datetime:['option.datetime_min','option.datetime_max'],
@@ -816,6 +818,8 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
   const settings = root.locator('details.wpessential-fields-row-settings').nth(2);
   await settings.evaluate(node => { node.open = true; });
   const rules = settings.locator('.wpessential-fields-conditions');
+  await rules.locator('[id$="-enabled"]').uncheck();
+  await rules.locator('[id$="-action"]').selectOption('hide');
   for (const [index,expected] of ['north','south'].entries()) {
     await rules.getByRole('button',{name:index ? 'Or' : 'Add condition',exact:true}).click();
     const id = '#wpessential-fields-2-conditions-' + index + '-0-';
@@ -823,6 +827,7 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
     await rules.locator(id+'operator').selectOption('contains');
     await rules.locator(id+'value').fill(expected);
   }
+  await rules.locator('[id$="-match"]').selectOption('all');
   await page.getByRole('button',{name:'Save field group'}).click();
   await expect(root.getByText(/Field Group (saved|created|updated)/i).first()).toBeVisible();
   await openAdmin(page,'wpessential-fields');
@@ -859,9 +864,12 @@ if (evidenceDir) test('Provider settings survive a real draft save and reopen', 
     await expect(control(2,key+'operator')).toHaveValue('contains');
     await expect(control(2,key+'value')).toHaveValue(expected);
   }
+  await expect(control(2,'conditions-enabled')).not.toBeChecked();
+  await expect(control(2,'conditions-action')).toHaveValue('hide');
+  await expect(control(2,'conditions-match')).toHaveValue('all');
   writeFileSync(resolve(evidenceDir,'advanced-verified.json'),JSON.stringify([
     'fields.option.number_step','fields.option.textarea_rows',
-    ...['groups','field','operator','value'].map(key=>'fields.behavior.conditional_'+key)
+    ...['enabled','action','match','groups','field','operator','value'].map(key=>'fields.behavior.conditional_'+key)
   ]));
   await expect(control(2,'trim')).not.toBeChecked();
   await expect(control(3,'multiple')).toBeChecked();

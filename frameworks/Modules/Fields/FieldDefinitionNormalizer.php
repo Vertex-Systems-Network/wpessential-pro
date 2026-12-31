@@ -172,7 +172,17 @@ final class FieldDefinitionNormalizer {
 				throw new InvalidArgumentException( 'Textarea height cannot exceed 100 rows.' );
 			}
 		}
-		if ( in_array( $type, [ 'number', 'range' ], true ) && isset( $settings['step'] ) && $settings['step'] !== 'any' ) {
+		if ( $type === 'angle' ) {
+			foreach ( [ 'min', 'max' ] as $bound ) {
+				if ( isset( $settings[ $bound ] ) && ( ! is_numeric( $settings[ $bound ] ) || ! is_finite( (float) $settings[ $bound ] ) ) ) {
+					throw new InvalidArgumentException( 'Angle bounds must be finite numbers.' );
+				}
+			}
+			if ( isset( $settings['min'], $settings['max'] ) && $settings['min'] > $settings['max'] ) {
+				throw new InvalidArgumentException( 'Angle minimum exceeds maximum.' );
+			}
+		}
+		if ( in_array( $type, [ 'number', 'range', 'angle' ], true ) && isset( $settings['step'] ) && $settings['step'] !== 'any' ) {
 			$step = $settings['step'];
 			if ( ! is_numeric( $step ) || ! is_finite( (float) $step ) || (float) $step <= 0 ) {
 				throw new InvalidArgumentException( 'Numeric step must be positive and finite.' );
@@ -194,6 +204,14 @@ final class FieldDefinitionNormalizer {
 			}
 		}
 
+		if ( array_key_exists( 'conditional_enabled', $settings ) && ! is_bool( $settings['conditional_enabled'] ) ) {
+			throw new InvalidArgumentException( 'Conditional visibility requires a boolean switch.' );
+		}
+		foreach ( [ 'conditional_action' => [ 'show', 'hide' ], 'conditional_match' => [ 'any', 'all' ] ] as $keyName => $choices ) {
+			if ( array_key_exists( $keyName, $settings ) && ! in_array( $settings[ $keyName ], $choices, true ) ) {
+				throw new InvalidArgumentException( 'Invalid conditional visibility option.' );
+			}
+		}
 		if ( array_key_exists( 'conditional_logic', $settings ) ) {
 			$settings['conditional_logic'] = FieldConditionalLogic::normalize( $settings['conditional_logic'] );
 			if ( $settings['conditional_logic'] === [] ) {

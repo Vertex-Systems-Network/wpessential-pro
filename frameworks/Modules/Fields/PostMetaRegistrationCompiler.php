@@ -157,7 +157,7 @@ final readonly class PostMetaRegistrationCompiler {
 			in_array( $type, self::STRING_TYPES, true ), in_array( $type, self::CHOICE_TYPES, true ) => 'string',
 			in_array( $type, self::BOOLEAN_TYPES, true ) => 'boolean',
 			in_array( $type, self::INTEGER_REFERENCE_TYPES, true ) => 'integer',
-			$type === 'number' || $type === 'range' => ( ( $field['settings']['integer'] ?? false ) === true ? 'integer' : 'number' ),
+			$type === 'number' || $type === 'range' || $type === 'angle' => ( ( $field['settings']['integer'] ?? false ) === true ? 'integer' : 'number' ),
 			default => null,
 		};
 

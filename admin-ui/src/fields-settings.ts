@@ -255,7 +255,17 @@ const OPERATORS: Array< [ string, string ] > = [
  */
 function conditionsEditor( settings: JsonObject, baseId: string ): HTMLFieldSetElement {
 	const box = el( 'fieldset', 'wpessential-fields-conditions' );
-	box.append( el( 'legend', undefined, 'Show this field only if' ) );
+	box.append( el( 'legend', undefined, 'Conditional visibility' ) );
+	const enabled = el( 'input' );
+	enabled.id = baseId + '-enabled';
+	enabled.type = 'checkbox';
+	enabled.checked = settings.conditional_enabled !== false;
+	enabled.addEventListener( 'change', () => { settings.conditional_enabled = enabled.checked; } );
+	const action = selectBox( baseId + '-action', [ [ 'show', 'Show' ], [ 'hide', 'Hide' ] ], text( settings, 'conditional_action', 'show' ) );
+	const match = selectBox( baseId + '-match', [ [ 'any', 'Any group' ], [ 'all', 'All groups' ] ], text( settings, 'conditional_match', 'any' ) );
+	action.addEventListener( 'change', () => { settings.conditional_action = action.value; } );
+	match.addEventListener( 'change', () => { settings.conditional_match = match.value; } );
+	box.append( labelled( 'Enable conditions', enabled ), labelled( 'Action on match', action ), labelled( 'Match groups', match ) );
 	const list = el( 'div' );
 	box.append( list );
 	const groups: JsonObject[][] = Array.isArray( settings.conditional_logic )
@@ -325,12 +335,15 @@ function conditionsEditor( settings: JsonObject, baseId: string ): HTMLFieldSetE
 			list.append( groupBox );
 		} );
 	};
-	const or = el( 'button', 'button', groups.length === 0 ? 'Add condition' : 'Or' );
+	const or = el( 'button', 'button', groups.length === 0 ? 'Add condition' : ( match.value === 'all' ? 'Add group' : 'Or' ) );
 	or.type = 'button';
 	or.addEventListener( 'click', () => {
 		groups.push( [ { field: '', operator: '==', value: '' } ] );
-		or.textContent = 'Or';
+		or.textContent = match.value === 'all' ? 'Add group' : 'Or';
 		draw();
+	} );
+	match.addEventListener( 'change', () => {
+		if ( groups.length ) or.textContent = match.value === 'all' ? 'Add group' : 'Or';
 	} );
 	box.append( or );
 	draw();
@@ -589,7 +602,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	if ( type === 'textarea' ) {
 		bindNumber( 'rows', 'Visible rows (1–100)', settings.rows, true, setting( 'rows' ) );
 	}
-	if ( type === 'number' || type === 'range' ) {
+	if ( type === 'number' || type === 'range' || type === 'angle' ) {
 		bindNumber( 'step', 'Step from minimum or zero', settings.step, false, setting( 'step' ) );
 	}
 	if ( type === 'date' ) {
@@ -653,7 +666,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		} );
 		grid.append( labelled( 'Allowed URL schemes', schemes, 'Choose only the certified http and https schemes; use one or both.' ) );
 	}
-	if ( type === 'number' || type === 'range' ) {
+	if ( type === 'number' || type === 'range' || type === 'angle' ) {
 		bindTick( 'integer', 'Whole numbers only', settings.integer === true, setting( 'integer' ) );
 		bindNumber( 'min', 'Minimum value', settings.min, false, setting( 'min' ) );
 		bindNumber( 'max', 'Maximum value', settings.max, false, setting( 'max' ) );

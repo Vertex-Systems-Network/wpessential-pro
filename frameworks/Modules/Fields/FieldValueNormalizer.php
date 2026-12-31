@@ -66,7 +66,7 @@ final class FieldValueNormalizer {
 			'text', 'textarea', 'wysiwyg', 'block_editor', 'code_editor', 'markdown', 'phone' => $this->stringValue( $field, $value ),
 			'email' => $this->emailValue( $field, $value ),
 			'url', 'oembed' => $this->urlValue( $field, $value ),
-			'number', 'range' => $this->numberValue( $field, $value ),
+			'number', 'range', 'angle' => $this->numberValue( $field, $value ),
 			'true_false', 'switcher', 'checkbox' => $this->booleanValue( $field, $value ),
 			'checkbox_list', 'text_list' => $this->scalarListValue( $field, $value ),
 			'radio', 'button_group', 'select', 'select_advanced', 'autocomplete', 'combobox' => $this->choiceValue( $field, $value ),
@@ -162,6 +162,9 @@ final class FieldValueNormalizer {
 			$normalized = (int) $value;
 		} else {
 			$normalized = is_int( $value ) ? $value : (float) $value;
+		}
+		if ( ! is_finite( (float) $normalized ) ) {
+			throw new InvalidArgumentException( 'Numeric field values must be finite.' );
 		}
 		$min = $this->optionalNumber( $settings['min'] ?? null, 'min' );
 		$max = $this->optionalNumber( $settings['max'] ?? null, 'max' );

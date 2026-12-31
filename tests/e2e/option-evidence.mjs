@@ -19,12 +19,14 @@ $reject = static function ($attempt) {
     try { $attempt(); } catch (InvalidArgumentException $expected) { return; }
     throw new RuntimeException("Invalid field input was accepted.");
 };
-foreach (["number","range"] as $type) {
+foreach (["number","range","angle"] as $type) {
     $field = $build($type,["min"=>-1,"max"=>5,"step"=>0.2]);
     foreach ([-1,0.2,5] as $good) $values->normalize($field,$good);
     foreach ([-2,0.1,6] as $bad) $reject(fn() => $values->normalize($field,$bad));
     $reject(fn() => $build($type,["step"=>0]));
 }
+$reject(fn()=>$build("angle",["min"=>3,"max"=>2]));
+$reject(fn()=>$values->normalize($build("angle",[]),"1e500"));
 $dates = $build("date",["min_date"=>"2024-02-29","max_date"=>"2024-03-02"]);
 foreach (["2024-02-29","2024-03-02"] as $good) $values->normalize($dates,$good);
 foreach (["2024-02-28","2024-03-03"] as $bad) $reject(fn() => $values->normalize($dates,$bad));
@@ -130,6 +132,60 @@ $reject(fn()=>$values->normalize($chars,"A🙂B"));
 $reject(fn()=>$build('text',['counter_mode'=>'words','counter_enforce'=>true]));
 echo "FIELD_LIMITS_PASS\n";
 
+$rules = [[['field'=>'city','operator'=>'==','value'=>'Lahore']],[['field'=>'size','operator'=>'>','value'=>'3']]];
+foreach (['show','hide'] as $action) foreach (['all','any'] as $match) foreach ([false,true] as $enabled) {
+    $settings=$build('text',['conditional_logic'=>$rules,'conditional_enabled'=>$enabled,'conditional_action'=>$action,'conditional_match'=>$match])['settings'];
+    foreach ([false,true] as $a) foreach ([false,true] as $b) {
+        $matched=$match==='all'?($a&&$b):($a||$b);
+        $actual=\WPEssential\Modules\Fields\FieldConditionalLogic::fieldVisible($settings,['city'=>$a?'Lahore':'Karachi','size'=>$b?'4':'2']);
+        if ($actual!==(!$enabled||($action==='hide'?!$matched:$matched))) throw new RuntimeException('Visibility mismatch');
+    }
+}
+foreach (['conditional_enabled'=>'true','conditional_action'=>'remove','conditional_match'=>'some'] as $key=>$bad) $reject(fn()=>$build('text',[$key=>$bad]));
+$verify = static function ($ok, $message) { if (!$ok) throw new RuntimeException($message); };
+$viewId=wp_generate_uuid4();
+$users=get_users(['number'=>1,'fields'=>'ID']);
+$user=(int)($users[0]??0);
+$verify($user>0,'Missing WordPress user');
+$columns=[['key'=>'id'],['key'=>'title'],['key'=>'status']];
+$prefs=['chosen_view_id'=>$viewId,'hidden_columns'=>['status'],
+    'temporary_sort'=>[['column_key'=>'title','direction'=>'desc']],
+    'temporary_filters'=>[['column_key'=>'title','operator'=>'contains','value'=>'release']],
+    'saved_filter_state'=>['key'=>'my_filter','filters'=>[['column_key'=>'status','operator'=>'eq','value'=>'publish']],'sort'=>[]]];
+$store=new \WPEssential\Modules\AdminColumns\AdminColumnsPersonalPreferenceStore(new \WPEssential\Modules\AdminColumns\AdminColumnsPersonalPreferenceResolver());
+try {
+    $saved=$store->save($user,$viewId,3,$columns,$prefs);
+    wp_cache_delete($user,'user_meta');
+    $loaded=$store->load($user,$viewId,3,$columns);
+    $verify($loaded===$saved && $loaded['applied'],'Preference readback');
+    foreach ($prefs as $key=>$expected) $verify($loaded['state'][$key]===$expected,'Preference mismatch '.$key);
+    $verify($store->load($user,$viewId,4,$columns)['reason']==='view_revision_changed','Stale preference');
+    $reject(fn()=>$store->save($user,$viewId,3,$columns,['hidden_columns'=>['unknown']]));
+} finally { $store->reset($user,$viewId); }
+$verify($store->load($user,$viewId,3,$columns)['reason']==='not_found','Preference reset');
+$normal=new \WPEssential\Modules\AdminColumns\AdminColumnsViewDefinitionNormalizer();
+$codec=new \WPEssential\Modules\AdminColumns\AdminColumnsViewPortabilityCodec($normal);
+$repo=new \WPEssential\Platform\Definitions\InMemoryDefinitionRepository();
+$views=new \WPEssential\Modules\AdminColumns\AdminColumnsViewDefinitionService($repo,$normal);
+$importer=new \WPEssential\Modules\AdminColumns\AdminColumnsViewImportService($codec,$views);
+$payload=['view_key'=>'portable_posts','name'=>'Portable posts','enabled'=>true,
+    'target'=>['type'=>'post_type','key'=>'post'],
+    'columns'=>[['uuid'=>wp_generate_uuid4(),'key'=>'id','label'=>'ID','source'=>['owner'=>'native','reference'=>'post.id'],'format'=>'number','primary'=>true]]];
+$document=$codec->encode($viewId,7,$payload);
+
+$result=$importer->commitCreate($document,['target_keys'=>['post'=>'article']]);
+$restored=$views->get($viewId);
+$verify($result['source_revision']===7 && $restored->revision===1 && $restored->computedChecksum()===$restored->checksum,'Imported view identity');
+$verify($restored->payload['target']===['type'=>'post_type','key'=>'article'] && $restored->payload['columns'][0]['source']['reference']==='post.id','Imported target or source');
+$encoder=new \WPEssential\Modules\AdminColumns\AdminColumnsCsvExportEncoder();
+$verify($encoder->encode([['key'=>'title','label'=>'Title']],[['title'=>"\t=1"],['title'=>'اردو,é']])==="\"Title\"\r\n\"'\t=1\"\r\n\"اردو,é\"\r\n",'CSV output');
+$scope=new \WPEssential\Modules\AdminColumns\AdminColumnsCsvExportScopePolicy();
+foreach ([true,false] as $filter) foreach ([true,false] as $sort) {
+    $request=['scope'=>'selected_rows','selected_row_ids'=>[19,7,31],'selected_columns'=>['title','id'],'respect_filters'=>$filter,'respect_sort'=>$sort];
+    $out=$scope->normalize($request,['id','title','status'],['current_page','selected_rows']);
+    foreach ($request as $key=>$value) $verify($out[$key]===$value,'Export scope '.$key);
+}
+echo "COLUMN_SCENARIOS_PASS\n";
 $index = [];
 foreach (["cpt","fields","columns","relations"] as $name) {
     $contract = $reader->read($name);
@@ -166,6 +222,7 @@ for (const row of rows) {
 }
 assert.deepEqual(registryTotals,{registered:613,nonAtomic:37});
 console.log('WORDPRESS_REGISTRY',JSON.stringify(registryTotals));
+assert.ok(response.includes('COLUMN_SCENARIOS_PASS'));
 const controls = {};
 for (const file of readdirSync(dir).filter(name => name.endsWith('.json') && name!=='results.json')) {
   controls[file.slice(0,-5)] = JSON.parse(readFileSync(join(dir,file),'utf8'));
@@ -180,13 +237,21 @@ for (const row of rows) {
   const module = row.id.split('.')[0];
   const hint = alias[row.id] ?? (/^[a-z_]+$/.test(row.notes) ? row.notes : null);
   const matches = [];
+  if (['columns.preference.chosen_view','columns.preference.column_visibility','columns.filter.user_state','columns.filter.presets'].includes(row.id)) {
+    matches.push(['WordPress user metadata','saved, uncached, reloaded, revision checked and reset']);
+  }
+  if (['columns.portability.export_definition','columns.portability.import_definition','columns.portability.map_target','columns.view.target_type','columns.source.native_property'].includes(row.id)) {
+    matches.push(['Isolated draft repository','export, remap, create and readback of native post ID view']);
+  }
+  if (row.id==='columns.export.formula_injection') row.execution='CSV cell neutralized and multilingual text retained';
+  if (['columns.export.current_filters','columns.export.current_sort'].includes(row.id)) row.execution='All four export scope flag combinations normalized. Query execution not asserted.';
   for (const [surface,keys] of Object.entries(controls)) {
     if (surface !== module && !(module==='fields' && surface.startsWith('fields-'))) continue;
     for (const key of keys) {
       if (key===row.id || (hint && (key===hint || key==='wpessential-fields-0-'+hint || key==='wpessential-cpt-opt-'+hint))) matches.push([surface,key]);
     }
   }
-  for (const surface of ['profile-verified','cpt-verified','cpt-import','advanced-verified','verified-url','verified-precision','verified-range','verified-textarea','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
+  for (const surface of ['profile-verified','cpt-verified','cpt-import','advanced-verified','verified-url','verified-precision','verified-angle','verified-range','verified-textarea','verified-image','verified-file','verified-datetime','verified-date','verified-text','verified-repeater','verified-group']) {
     assert.ok(controls[surface]?.length, 'Missing editor assertion '+surface);
     if (controls[surface].includes(row.id)) matches.push([surface,'explicit reopened value']);
   }
@@ -233,4 +298,4 @@ assert.equal(Object.keys(controls['browser-results']??{}).length,650);
 console.log('OPTION_EVIDENCE',JSON.stringify(totals));
 console.log('MATCHED_IDS',rows.filter(x=>x.persistence!=='unverified').map(x=>x.id).join(','));
 for (const key of ['relations','columns','columns-verified','cpt','provider-previews','provider-roundtrip','fields-text']) assert.ok(controls[key]?.length, 'Missing runtime capture '+key);
-assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,18);
+assert.equal(Object.keys(controls).filter(key=>key.startsWith('fields-')).length,19);

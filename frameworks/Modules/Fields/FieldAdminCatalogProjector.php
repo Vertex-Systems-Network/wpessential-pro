@@ -23,6 +23,7 @@ final class FieldAdminCatalogProjector {
 		'url',
 		'color',
 		'range',
+		'angle',
 		'true_false',
 		'image',
 		'file',

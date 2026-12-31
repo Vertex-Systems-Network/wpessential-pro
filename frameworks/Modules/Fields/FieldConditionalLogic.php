@@ -19,6 +19,33 @@ use InvalidArgumentException;
  */
 final class FieldConditionalLogic {
 
+	/** @param array<string,mixed> $settings
+	 * @return array<mixed>
+	 */
+	public static function groups( array $settings ): array {
+		if ( ( $settings['conditional_enabled'] ?? true ) === false ) {
+			return [];
+		}
+		$groups = (array) ( $settings['conditional_logic'] ?? [] );
+		if ( $groups !== [] && ( $settings['conditional_match'] ?? 'any' ) === 'all' ) {
+			return [ array_merge( ...$groups ) ];
+		}
+		return $groups;
+	}
+
+	/**
+	 * @param array<string,mixed> $settings
+	 * @param array<string,mixed> $values
+	 */
+	public static function fieldVisible( array $settings, array $values ): bool {
+		$groups = self::groups( $settings );
+		if ( $groups === [] ) {
+			return true;
+		}
+		$matched = self::visible( $groups, $values );
+		return ( $settings['conditional_action'] ?? 'show' ) === 'hide' ? ! $matched : $matched;
+	}
+
 	public const OPERATORS = [ '==', '!=', 'empty', 'not_empty', 'contains', 'not_contains', 'starts_with', 'ends_with', '>', '>=', '<', '<=', 'in', 'not_in' ];
 
 	/**

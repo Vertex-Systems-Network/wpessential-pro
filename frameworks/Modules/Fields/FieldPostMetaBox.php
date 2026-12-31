@@ -43,6 +43,7 @@ final class FieldPostMetaBox {
 		'url'        => 'url',
 		'color'      => 'color',
 		'range'      => 'number',
+		'angle'      => 'number',
 		'true_false' => 'checkbox',
 		// shortcut: image/file take an attachment ID, upgrade to the media modal picker later.
 		'image'      => 'number',
@@ -114,8 +115,9 @@ final class FieldPostMetaBox {
 			$id    = 'wpe-field-' . $uuid;
 			$name  = $namePrefix . '[' . $uuid . ']';
 			$value = $valueOf( $uuid );
-			$conditions = (array) ( $field['settings']['conditional_logic'] ?? [] );
-			echo '<tr data-wpe-key="' . esc_attr( (string) ( $field['key'] ?? '' ) ) . '"' . ( $conditions !== [] ? ' data-wpe-conditions="' . esc_attr( (string) wp_json_encode( $conditions ) ) . '"' : '' ) . '><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) ( $field['label'] ?? $field['key'] ?? '' ) ) . '</label>' . self::keyBadge( (string) ( $field['key'] ?? '' ) ) . '</th><td>';
+			$conditions = FieldConditionalLogic::groups( (array) ( $field['settings'] ?? [] ) );
+			$hideOnMatch = ( $field['settings']['conditional_action'] ?? 'show' ) === 'hide';
+			echo '<tr data-wpe-key="' . esc_attr( (string) ( $field['key'] ?? '' ) ) . '"' . ( $conditions !== [] ? ( $hideOnMatch ? ' data-wpe-invert="1"' : '' ) . ' data-wpe-conditions="' . esc_attr( (string) wp_json_encode( $conditions ) ) . '"' : '' ) . '><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) ( $field['label'] ?? $field['key'] ?? '' ) ) . '</label>' . self::keyBadge( (string) ( $field['key'] ?? '' ) ) . '</th><td>';
 			if ( $type === 'textarea' ) {
 				echo '<textarea class="large-text" rows="' . esc_attr( (string) max( 1, min( 100, (int) ( $field['settings']['rows'] ?? 4 ) ) ) ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( is_scalar( $value ) ? (string) $value : '' ) . '</textarea>';
 			} elseif ( $type === 'group' || $type === 'repeater' ) {
@@ -126,7 +128,7 @@ final class FieldPostMetaBox {
 				echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="0"><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( (bool) $value, true, false ) . '>';
 			} else {
 				$limits = '';
-				if ( in_array( $type, [ 'number', 'range', 'date' ], true ) ) {
+				if ( in_array( $type, [ 'number', 'range', 'angle', 'date' ], true ) ) {
 					$settings = $field['settings'] ?? [];
 					$lower = $settings[ $type === 'date' ? 'min_date' : 'min' ] ?? null;
 					$upper = $settings[ $type === 'date' ? 'max_date' : 'max' ] ?? null;
@@ -150,7 +152,7 @@ final class FieldPostMetaBox {
 					}
 				}
 				$shown = $type === 'datetime' ? self::localDateTime( $value ) : ( is_scalar( $value ) ? (string) $value : '' );
-				echo '<input class="regular-text" type="' . esc_attr( $inputType ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
+				echo '<input class="regular-text" type="' . esc_attr( $inputType ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $shown ) . '"' . $limits . ( in_array( $type, [ 'number', 'range', 'angle' ], true ) ? ' step="' . esc_attr( (string) ( $field['settings']['step'] ?? 'any' ) ) . '"' : ( in_array( $type, [ 'image', 'file' ], true ) ? ' min="1" step="1"' : '' ) ) . '>';
 			}
 			if ( in_array( $type, [ 'text', 'textarea' ], true ) && isset( $field['settings']['counter_mode'] ) ) {
 				$counter = $field['settings'];
@@ -251,7 +253,7 @@ document.addEventListener('click',function(event){
 JS
 		);
 		// phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- tiny inline behavior for this box only.
-		echo "<script>(function(){function val(row){var out=[];row.querySelectorAll('input,select,textarea').forEach(function(el){if(el.type==='hidden'&&row.querySelector('input[type=checkbox][name=\"'+el.name+'\"]'))return;if((el.type==='checkbox'||el.type==='radio')&&!el.checked)return;if(el.multiple){Array.from(el.selectedOptions).forEach(function(o){out.push(o.value)});return}out.push(el.value)});return out}function ok(rule,list){var empty=list.filter(function(v){return v!==''&&v!=='0'}).length===0;switch(rule.operator){case '==':return list.indexOf(rule.value)>-1;case '!=':return list.indexOf(rule.value)===-1;case 'empty':return empty;case 'not_empty':return !empty;case 'contains':return rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)>-1});case 'not_contains':return !(rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)>-1}));case 'starts_with':return rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)===0});case 'ends_with':return rule.value!==''&&list.some(function(v){return v.length>=rule.value.length&&v.slice(-rule.value.length)===rule.value});case '>':return list.some(function(v){return v!==''&&!isNaN(v)&&+v>+rule.value});case '>=':return list.some(function(v){return v!==''&&!isNaN(v)&&+v>=+rule.value});case '<':return list.some(function(v){return v!==''&&!isNaN(v)&&+v<+rule.value});case '<=':return list.some(function(v){return v!==''&&!isNaN(v)&&+v<=+rule.value});case 'in':var a=rule.value.split(',').map(function(x){return x.trim()});return list.some(function(v){return a.indexOf(v)>-1});case 'not_in':var b=rule.value.split(',').map(function(x){return x.trim()});return !list.some(function(v){return b.indexOf(v)>-1});}return false}function run(box){var rows={};box.querySelectorAll('tr[data-wpe-key]').forEach(function(r){rows[r.dataset.wpeKey]=r});box.querySelectorAll('tr[data-wpe-conditions]').forEach(function(r){var groups=JSON.parse(r.dataset.wpeConditions);var show=groups.some(function(g){return g.every(function(rule){var src=rows[rule.field];return ok(rule,src&&src.style.display!=='none'?val(src):[])})});r.style.display=show?'':'none';r.querySelectorAll('input,select,textarea').forEach(function(el){el.disabled=!show})})}document.querySelectorAll('.form-table').forEach(function(box){if(!box.querySelector('tr[data-wpe-conditions]'))return;run(box);box.addEventListener('change',function(){run(box)});box.addEventListener('input',function(){run(box)})})})();(function(){var L={hide:'" . esc_js( __( 'Hide field keys', 'wpessential' ) ) . "',show:'" . esc_js( __( 'Show field keys', 'wpessential' ) ) . "',copied:'" . esc_js( __( 'Copied', 'wpessential' ) ) . "'};function hidden(){try{return localStorage.getItem('wpeFieldKeys')==='hidden'}catch(e){return false}}function apply(){var h=hidden();document.querySelectorAll('.wpe-field-key').forEach(function(k){k.style.display=h?'none':'block'});document.querySelectorAll('.wpe-field-keys-toggle').forEach(function(b){b.textContent=h?L.show:L.hide;b.setAttribute('aria-pressed',h?'false':'true')})}document.querySelectorAll('.form-table').forEach(function(t){if(!t.querySelector('.wpe-field-key'))return;var b=document.createElement('button');b.type='button';b.className='button-link wpe-field-keys-toggle';b.addEventListener('click',function(){try{localStorage.setItem('wpeFieldKeys',hidden()?'shown':'hidden')}catch(e){}apply()});var p=document.createElement('p');p.style.textAlign='right';p.style.margin='0';p.appendChild(b);t.parentNode.insertBefore(p,t)});document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.wpe-field-key-copy');if(!b)return;var k=b.getAttribute('data-key');var done=function(){var s=b.querySelector('.screen-reader-text');b.title=L.copied;if(s){s.textContent=L.copied}};if(navigator.clipboard){navigator.clipboard.writeText(k).then(done)}else{var i=document.createElement('textarea');i.value=k;document.body.appendChild(i);i.select();document.execCommand('copy');i.remove();done()}});apply()})();</script>";
+		echo "<script>(function(){function val(row){var out=[];row.querySelectorAll('input,select,textarea').forEach(function(el){if(el.type==='hidden'&&row.querySelector('input[type=checkbox][name=\"'+el.name+'\"]'))return;if((el.type==='checkbox'||el.type==='radio')&&!el.checked)return;if(el.multiple){Array.from(el.selectedOptions).forEach(function(o){out.push(o.value)});return}out.push(el.value)});return out}function ok(rule,list){var empty=list.filter(function(v){return v!==''&&v!=='0'}).length===0;switch(rule.operator){case '==':return list.indexOf(rule.value)>-1;case '!=':return list.indexOf(rule.value)===-1;case 'empty':return empty;case 'not_empty':return !empty;case 'contains':return rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)>-1});case 'not_contains':return !(rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)>-1}));case 'starts_with':return rule.value!==''&&list.some(function(v){return v.indexOf(rule.value)===0});case 'ends_with':return rule.value!==''&&list.some(function(v){return v.length>=rule.value.length&&v.slice(-rule.value.length)===rule.value});case '>':return list.some(function(v){return v!==''&&!isNaN(v)&&+v>+rule.value});case '>=':return list.some(function(v){return v!==''&&!isNaN(v)&&+v>=+rule.value});case '<':return list.some(function(v){return v!==''&&!isNaN(v)&&+v<+rule.value});case '<=':return list.some(function(v){return v!==''&&!isNaN(v)&&+v<=+rule.value});case 'in':var a=rule.value.split(',').map(function(x){return x.trim()});return list.some(function(v){return a.indexOf(v)>-1});case 'not_in':var b=rule.value.split(',').map(function(x){return x.trim()});return !list.some(function(v){return b.indexOf(v)>-1});}return false}function run(box){var rows={};box.querySelectorAll('tr[data-wpe-key]').forEach(function(r){rows[r.dataset.wpeKey]=r});box.querySelectorAll('tr[data-wpe-conditions]').forEach(function(r){var groups=JSON.parse(r.dataset.wpeConditions);var show=groups.some(function(g){return g.every(function(rule){var src=rows[rule.field];return ok(rule,src&&src.style.display!=='none'?val(src):[])})});if(r.dataset.wpeInvert==='1')show=!show;r.style.display=show?'':'none';r.querySelectorAll('input,select,textarea').forEach(function(el){el.disabled=!show})})}document.querySelectorAll('.form-table').forEach(function(box){if(!box.querySelector('tr[data-wpe-conditions]'))return;run(box);box.addEventListener('change',function(){run(box)});box.addEventListener('input',function(){run(box)})})})();(function(){var L={hide:'" . esc_js( __( 'Hide field keys', 'wpessential' ) ) . "',show:'" . esc_js( __( 'Show field keys', 'wpessential' ) ) . "',copied:'" . esc_js( __( 'Copied', 'wpessential' ) ) . "'};function hidden(){try{return localStorage.getItem('wpeFieldKeys')==='hidden'}catch(e){return false}}function apply(){var h=hidden();document.querySelectorAll('.wpe-field-key').forEach(function(k){k.style.display=h?'none':'block'});document.querySelectorAll('.wpe-field-keys-toggle').forEach(function(b){b.textContent=h?L.show:L.hide;b.setAttribute('aria-pressed',h?'false':'true')})}document.querySelectorAll('.form-table').forEach(function(t){if(!t.querySelector('.wpe-field-key'))return;var b=document.createElement('button');b.type='button';b.className='button-link wpe-field-keys-toggle';b.addEventListener('click',function(){try{localStorage.setItem('wpeFieldKeys',hidden()?'shown':'hidden')}catch(e){}apply()});var p=document.createElement('p');p.style.textAlign='right';p.style.margin='0';p.appendChild(b);t.parentNode.insertBefore(p,t)});document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.wpe-field-key-copy');if(!b)return;var k=b.getAttribute('data-key');var done=function(){var s=b.querySelector('.screen-reader-text');b.title=L.copied;if(s){s.textContent=L.copied}};if(navigator.clipboard){navigator.clipboard.writeText(k).then(done)}else{var i=document.createElement('textarea');i.value=k;document.body.appendChild(i);i.select();document.execCommand('copy');i.remove();done()}});apply()})();</script>";
 	}
 
 	/**
@@ -410,7 +412,7 @@ JS
 					continue;
 				}
 				// A field hidden by its conditions keeps its stored value, as in ACF.
-				if ( ! FieldConditionalLogic::visible( (array) ( $byUuid[ $uuid ]['settings']['conditional_logic'] ?? [] ), $values ) ) {
+				if ( ! FieldConditionalLogic::fieldVisible( (array) ( $byUuid[ $uuid ]['settings'] ?? [] ), $values ) ) {
 					continue;
 				}
 				try {
@@ -497,7 +499,7 @@ JS
 		if ( $raw === '' ) {
 			return null;
 		}
-		if ( in_array( $type, [ 'number', 'range', 'image', 'file' ], true ) ) {
+		if ( in_array( $type, [ 'number', 'range', 'angle', 'image', 'file' ], true ) ) {
 			return is_numeric( $raw ) ? 0 + $raw : $raw;
 		}
 		if ( $type === 'datetime' ) {
