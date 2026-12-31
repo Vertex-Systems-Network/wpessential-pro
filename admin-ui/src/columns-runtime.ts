@@ -2438,6 +2438,7 @@ function wirePreview(
 							const expectedViewRevision = session.revision;
 							try {
 								writeInFlight = true;
+								tools.disabled = true;
 								control.disabled = true;
 								saveValue.disabled = true;
 								cancel.disabled = true;
@@ -2486,6 +2487,7 @@ function wirePreview(
 									'Fields value could not be changed or the owner state is stale. The current preview was not replaced by an unvalidated response.';
 							} finally {
 								writeInFlight = false;
+								tools.disabled = false;
 							}
 						} );
 					} );
@@ -2645,6 +2647,7 @@ function wirePreview(
 
 		try {
 			writeInFlight = true;
+			tools.disabled = true;
 			bulkColumn.disabled = true;
 			if ( bulkValueControl !== null ) {
 				bulkValueControl.disabled = true;
@@ -2705,6 +2708,7 @@ function wirePreview(
 			}
 		} finally {
 			writeInFlight = false;
+			tools.disabled = false;
 			const notAttemptedIds = selectedIds.slice( attempted );
 			if ( attempted > 0 ) {
 				const unverifiedDetail =

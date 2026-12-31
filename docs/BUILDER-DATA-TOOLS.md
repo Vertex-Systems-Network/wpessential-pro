@@ -9,3 +9,5 @@ Filter and sort the loaded Admin Columns page, then export visible values in CSV
 Private and other-author post and page capabilities are available under existing role restrictions. No grant changes automatically. No new database tables are required.
 
 Checkbox List accepts a list of allowed values. Button Group stores one choice. Import ACF, SCF or ACF Extended conditions with references to field keys within the same group. Unsupported references stop the import. Review the preview before saving. No provider callbacks are executed.
+
+The role grant listing uses the Free schema table when available. Earlier Free versions retain the server-rendered role forms and explicit-grant filter. No stored role settings change during the UI migration.

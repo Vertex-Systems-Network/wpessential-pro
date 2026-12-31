@@ -94,9 +94,11 @@ export function mountNativeList( table: HTMLTableElement, id: string, itemsLabel
 	table.id ||= 'wpessential-' + id + '-table';
 	const columns = keys.map( ( key, index ) => ( {
 		key, label: headers[index]?.textContent?.trim() || 'Actions', visible: true, required: index === 0 || key === 'actions',
-		...( key === 'actions' ? {} : { sort: key === 'revision' ? 'number' : 'text' } ),
+		...( key === 'actions' ? {} : { sort: [ 'revision', 'connections' ].includes( key ) ? 'number' : 'text' } ),
 	} ) );
-	const schema = { schemaVersion: 1, id, type: 'listing', itemsLabel, perPage: 20, columns };
+	const filters = columns.filter( column => [ 'cardinality', 'status' ].includes( column.key ) )
+		.map( column => ( { key: column.key, label: column.label, type: 'select', visible: true } ) );
+	const schema = { schemaVersion: 1, id, type: 'listing', itemsLabel, perPage: 20, columns, filters };
 	for ( const row of Array.from( table.tBodies[0]?.rows ?? [] ) ) row.dataset.wpeNativeRow = '';
 	api.bindListing( table, { schema, options: { listingSchema: schema, rowSelector: 'tr[data-wpe-native-row]' } } );
 }
