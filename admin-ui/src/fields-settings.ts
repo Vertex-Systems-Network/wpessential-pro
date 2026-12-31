@@ -643,7 +643,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			bindNumber( 'max_rows', 'Maximum rows', settings.max_rows, true, setting( 'max_rows' ) );
 		}
 	}
-	if ( type === 'select' || type === 'radio' ) {
+	if ( [ 'select', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
 		const provider = selectBox( id( 'choice_provider' ), [
 			[ 'manual', 'Manual list' ], [ 'post_types', 'Public post types' ], [ 'taxonomies', 'Public taxonomies' ]
 		], text( settings, 'choice_provider', 'manual' ) );

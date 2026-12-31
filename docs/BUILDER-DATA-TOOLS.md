@@ -7,3 +7,5 @@ Select and radio fields can use current public post types or taxonomies. Save sl
 Filter and sort the loaded Admin Columns page, then export visible values in CSV or JSON. CSV guards formula prefixes. Choose raw to retain unformatted values. Percentage and multiplication operations use the last preview and remain per-row writes. Reload before making adjustments.
 
 Private and other-author post and page capabilities are available under existing role restrictions. No grant changes automatically. No new database tables are required.
+
+Checkbox List accepts a list of allowed values. Button Group stores one choice. Import ACF, SCF or ACF Extended conditions with references to field keys within the same group. Unsupported references stop the import. Review the preview before saving. No provider callbacks are executed.

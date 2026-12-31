@@ -708,7 +708,7 @@ function providerSettings( item: JsonObject, type: string, provider: string ): J
 			if ( ! ( Number( settings.step ) > 0 ) ) throw new Error( 'Step must be positive.' );
 		}
 	}
-	if ( type === 'select' || type === 'radio' ) {
+	if ( [ 'select', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
 		const choices = item.choices ?? item.options;
 		if ( ! isObject( choices ) && ! Array.isArray( choices ) ) throw new Error( 'Static choices are required.' );
 		const mapped: Record< string, string > = {};
@@ -744,6 +744,9 @@ const importProfiles: Record< string, [ string, string, string ] > = {
 	toolset_types: [ 'Toolset Types', 'slug', 'name' ],
 };
 const importTypes: Record< string, Record< string, string > > = {
+	acf: { checkbox: 'checkbox_list' },
+	scf: { checkbox: 'checkbox_list' },
+	acf_extended: { checkbox: 'checkbox_list' },
 	cmb2: { text_email: 'email', text_url: 'url', textarea_small: 'textarea', colorpicker: 'color' },
 	pods: { paragraph: 'textarea', website: 'url' },
 	toolset_types: { numeric: 'number', email: 'email' },
@@ -761,6 +764,13 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 	const items: unknown = isObject( group ) ? group.fields : group;
 	if ( ! Array.isArray( items ) || ! items.length || items.length > 50 ) throw new Error( 'Choose one group with 1–50 fields.' );
 	const names = new Set< string >();
+	const references = new Map< string, string >();
+	const acf = [ 'acf', 'scf', 'acf_extended' ].includes( provider );
+	if ( acf ) for ( const field of items ) {
+		if ( ! isObject( field ) || typeof field.key !== 'string' || ! field.key ) continue;
+		if ( references.has( field.key ) ) throw new Error( 'Duplicate source field reference.' );
+		references.set( field.key, stringValue( field, keyProperty ) );
+	}
 	return items.map( ( item: unknown ): JsonObject => {
 		if ( ! isObject( item ) ) throw new Error( 'Invalid field record.' );
 		const key = stringValue( item, keyProperty );
@@ -769,9 +779,30 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 		const aliases = importTypes[ provider ];
 		const type = aliases && Object.prototype.hasOwnProperty.call( aliases, source ) ? ( aliases[ source ] ?? source ) : source === 'color_picker' ? 'color' : source;
 		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
-		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'radio' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
+		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'radio', 'button_group', 'checkbox_list', 'true_false', 'phone', 'switcher' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
 		names.add( key );
-		return { uuid: null, key, label, type, settings: providerSettings( item, type, provider ), show_in_rest: false, rest_schema: 'auto' };
+		const settings = providerSettings( item, type, provider );
+		if ( acf && item.conditional_logic && item.conditional_logic !== '0' ) {
+			const groups = item.conditional_logic;
+			if ( ! Array.isArray( groups ) || groups.length > 10 ) throw new Error( 'Invalid condition groups.' );
+			settings.conditional_logic = groups.map( ( groupRules: unknown ) => {
+				if ( ! Array.isArray( groupRules ) || ! groupRules.length || groupRules.length > 10 ) throw new Error( 'Invalid condition group.' );
+				return groupRules.map( ( rule: unknown ) => {
+					if ( ! isObject( rule ) ) throw new Error( 'Invalid condition.' );
+					const field = references.get( stringValue( rule, 'field' ) );
+					const op = stringValue( rule, 'operator' );
+					const operator = op === '!=empty' ? 'not_empty' : op === '==empty' ? 'empty' : op;
+					const value = rule.value ?? '';
+					if ( ! field || field === key || ! [ '==', '!=', 'empty', 'not_empty', 'contains', '>', '<', '>=', '<=' ].includes( operator ) ||
+						( typeof value !== 'string' && typeof value !== 'number' ) || String( value ).length > 160 ||
+						( [ '>', '<', '>=', '<=' ].includes( operator ) && ! /^-?\d+(?:\.\d+)?$/.test( String( value ) ) ) ) throw new Error( 'Review unsupported or unresolved conditions for ' + key );
+					return { field, operator, value: String( value ) };
+				} );
+			} );
+		}
+		const result: JsonObject = { uuid: null, key, label, type, settings, show_in_rest: false, rest_schema: 'auto' };
+		if ( typeof item.instructions === 'string' && item.instructions && item.instructions.length <= 500 && ! /[<>]/.test( item.instructions ) ) result.instructions = item.instructions;
+		return result;
 	} );
 }
 
@@ -879,6 +910,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 						if ( ! isObject( record ) ) return;
 						const imported = candidates[ index ]?.settings;
 						const keys = new Set( [ 'type', ...importProfile( provider.value ).slice( 1 ) ] );
+						if ( candidates[ index ]?.instructions ) keys.add( 'instructions' );
 						if ( isObject( imported ) ) for ( const setting of Object.keys( imported ) ) {
 							for ( const key of accepted[ setting ] ?? [ setting ] ) keys.add( key );
 						}

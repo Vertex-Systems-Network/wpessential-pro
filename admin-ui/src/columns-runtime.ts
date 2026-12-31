@@ -2503,7 +2503,7 @@ function wirePreview(
 		const menu = ( label: string, items: string[] ): HTMLSelectElement => {
 			const select = document.createElement( 'select' );
 			select.setAttribute( 'aria-label', label );
-			items.forEach( ( item, index ) => select.add( new Option( item, String( index ) ) ) );
+			items.forEach( ( item, index ) => { select.add( new Option( item, String( index ) ) ); } );
 			return select;
 		};
 		const labels = result.columns.map( col => col.label );
