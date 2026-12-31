@@ -12,6 +12,13 @@ final class FieldAdminCatalogProjector {
 
 	/** @var list<string> */
 	private const SUPPORTED_V1_TYPES = [
+		'password',
+		'hidden',
+		'relationship',
+		'flexible_content',
+		'clone',
+		'tab',
+		'image_select',
 		'text',
 		'textarea',
 		'number',

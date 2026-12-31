@@ -482,7 +482,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	box.append( el( 'summary', undefined, 'Field settings' ) );
 	const grid = el( 'div', 'wpessential-fields-settings-grid' );
 	box.append( grid );
-	if ( [ 'heading', 'separator', 'accordion', 'message' ].includes( type ) ) {
+	if ( [ 'heading', 'separator', 'accordion', 'message', 'tab' ].includes( type ) ) {
 		grid.append( el( 'p', undefined, 'Use the label and instructions for this layout element. No value is stored.' ) );
 		return box;
 	}
@@ -526,6 +526,28 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		}
 	};
 
+	if ( type === 'password' ) {
+		grid.append( el( 'p', undefined, 'Only registered secret references can be selected. Secret contents are never stored here.' ) );
+		return box;
+	}
+	if ( type === 'hidden' || type === 'relationship' || type === 'flexible_content' ) {
+		const key = type === 'hidden' ? 'fixed_value' : type === 'relationship' ? 'relation_id' : 'layouts';
+		const entry = el( 'input' );
+		entry.id = id( key );
+		entry.value = text( settings, key, '' );
+		entry.addEventListener( 'input', () => setting( key )( entry.value.trim() || undefined ) );
+		grid.append( labelled( type === 'hidden' ? 'Fixed value set by the server' : type === 'relationship' ? 'Published relation UUID' : 'Layout names, comma separated', entry ) );
+		if ( type !== 'flexible_content' ) return box;
+	}
+	if ( type === 'image_select' ) {
+		const choices = el( 'textarea' );
+		choices.id = id( 'choices' );
+		choices.value = choicesToText( settings.choices );
+		choices.addEventListener( 'input', () => setting( 'choices' )( textToChoices( choices.value ) ) );
+		grid.append( labelled( 'Image attachment ID : Label (one per line)', choices ) );
+		bindTick( 'multiple', 'Allow several images', settings.multiple === true, setting( 'multiple' ) );
+		return box;
+	}
 	if ( [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( type ) ) {
 		bindTick( 'reference_only', 'Store an authorized reference only (required for native storage)', settings.reference_only === true, setting( 'reference_only' ) );
 	}
@@ -630,11 +652,11 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 		}
 	}
 	grid.append( conditionsEditor( settings, id( 'conditions' ) ) );
-	if ( type === 'group' || type === 'repeater' ) {
+	if ( [ 'group', 'repeater', 'clone', 'flexible_content' ].includes( type ) ) {
 		const layout = selectBox( id( 'row_layout' ), [ [ 'stack', 'Stacked' ], [ 'grid', 'Responsive grid' ] ], text( settings, 'row_layout', 'stack' ) );
 		layout.addEventListener( 'change', () => setting( 'row_layout' )( layout.value === 'stack' ? undefined : layout.value ) );
 		grid.append( labelled( 'Subfield layout', layout ) );
-		if ( type === 'group' ) {
+		if ( type === 'group' || type === 'clone' ) {
 			bindTick( 'start_collapsed', 'Start group collapsed', settings.start_collapsed === true, setting( 'start_collapsed' ) );
 		} else {
 			bindTick( 'allow_duplicate', 'Allow duplicating a row', settings.allow_duplicate === true, setting( 'allow_duplicate' ) );
@@ -648,7 +670,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 			}
 		}
 		grid.append( subfieldsEditor( field, id( 'subfields' ) ) );
-		if ( type === 'repeater' ) {
+		if ( type === 'repeater' || type === 'flexible_content' ) {
 			bindNumber( 'min_rows', 'Minimum rows', settings.min_rows, true, setting( 'min_rows' ) );
 			bindNumber( 'max_rows', 'Maximum rows', settings.max_rows, true, setting( 'max_rows' ) );
 		}
@@ -710,7 +732,7 @@ export function fieldSettingsPanel( field: JsonObject, index: number ): HTMLDeta
 	}
 
 	// Group and repeater manage their own rows; the normalizer rejects common cloning on them.
-	if ( type === 'group' || type === 'repeater' ) {
+	if ( [ 'group', 'repeater', 'clone', 'flexible_content' ].includes( type ) ) {
 		return box;
 	}
 

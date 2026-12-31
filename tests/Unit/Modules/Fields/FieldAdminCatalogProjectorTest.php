@@ -12,7 +12,7 @@ use WPEssential\Modules\Fields\FieldTypeRegistry;
 
 final class FieldAdminCatalogProjectorTest extends TestCase
 {
-    public function testSimpleV1TypesAreAvailableAndOwnerOrContainerTypesFailClosed(): void
+    public function testOwnerEditorsAreAvailableAndUnregisteredTypesFailClosed(): void
     {
         $types = new FieldTypeRegistry();
         $catalog = (new FieldCatalogService($types, new FieldPresetRegistry($types)))->catalog();
@@ -23,12 +23,14 @@ final class FieldAdminCatalogProjectorTest extends TestCase
             $byKey[$type['key']] = $type;
         }
 
-        foreach (['text', 'textarea', 'number', 'checkbox', 'date', 'time', 'datetime', 'select', 'radio', 'group', 'repeater', 'post_object', 'taxonomy', 'user', 'gallery', 'markdown', 'text_list'] as $key) {
+        foreach (['text', 'textarea', 'number', 'checkbox', 'date', 'time', 'datetime', 'select', 'radio', 'group', 'repeater', 'post_object', 'taxonomy', 'user', 'gallery', 'markdown', 'text_list', 'password', 'hidden', 'relationship', 'clone', 'flexible_content', 'tab', 'image_select'] as $key) {
             self::assertTrue($byKey[$key]['admin_available']);
             self::assertNull($byKey[$key]['admin_unavailable_reason']);
         }
 
-        foreach (['password', 'relationship', 'clone', 'flexible_content', 'tab'] as $key) {
+        $unknown = (new FieldAdminCatalogProjector())->project(['types' => [['key' => 'unknown_editor']]]);
+        $byKey['unknown_editor'] = $unknown['types'][0];
+        foreach (['unknown_editor'] as $key) {
             self::assertFalse($byKey[$key]['admin_available']);
             self::assertIsString($byKey[$key]['admin_unavailable_reason']);
             self::assertNotSame('', $byKey[$key]['admin_unavailable_reason']);

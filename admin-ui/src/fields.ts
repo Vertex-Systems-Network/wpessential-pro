@@ -1156,7 +1156,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 			key: '',
 			label: descriptor.label,
 			type: descriptor.key,
-			settings: [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( String( descriptor.key ) ) ? { reference_only: true } : {},
+			settings: [ 'flexible_content', 'clone' ].includes( String( descriptor.key ) ) ? { embedded_schema: true } : [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( String( descriptor.key ) ) ? { reference_only: true } : {},
 			show_in_rest: false,
 			rest_schema: 'auto',
 		};

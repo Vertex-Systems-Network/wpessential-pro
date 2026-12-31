@@ -24,6 +24,8 @@ final readonly class PostMetaRegistrationCompiler {
 		'phone',
 		'wysiwyg',
 		'block_editor',
+		'hidden',
+		'password',
 		'markdown',
 		'code_editor',
 		'oembed',
@@ -39,7 +41,7 @@ final readonly class PostMetaRegistrationCompiler {
 	private const INTEGER_LIST_TYPES = [ 'gallery', 'file_advanced', 'posts' ];
 
 	/** Single-choice values are stored as strings; a `multiple` choice field stores a string list. */
-	private const CHOICE_TYPES = [ 'select', 'radio', 'button_group', 'combobox', 'autocomplete', 'select_advanced' ];
+	private const CHOICE_TYPES = [ 'image_select', 'select', 'radio', 'button_group', 'combobox', 'autocomplete', 'select_advanced' ];
 
 	public function __construct(
 		private FieldValueNormalizer $values = new FieldValueNormalizer(),
@@ -148,6 +150,9 @@ final readonly class PostMetaRegistrationCompiler {
 
 		if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
 			return [ 'type' => 'object', 'single' => true, 'item_type' => null, 'multi_row' => false ];
+		}
+		if ( in_array( $type, [ 'clone', 'flexible_content' ], true ) && ( $field['settings']['embedded_schema'] ?? false ) === true && ! empty( $field['subfields'] ) ) {
+			$type = $type === 'clone' ? 'group' : 'repeater';
 		}
 		if ( in_array( $type, [ 'group', 'repeater', 'key_value' ], true ) ) {
 			// One meta row holds the whole structure; the sanitizer validates every subfield.
