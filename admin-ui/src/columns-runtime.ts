@@ -1,3 +1,4 @@
+import { csvRoute, exportMatches } from './columns-server-csv';
 import { bindListing, coreBuilder, mountWorkspace } from './core-builder';
 import {
 	assertViewSettings,
@@ -283,7 +284,7 @@ function parseReadBootstrap( value: unknown ): ReadBootstrap | null {
 	return {
 		ajaxUrl: value.ajaxUrl,
 		ajaxAction: value.ajaxAction,
-		routes: { read: value.routes.read, ...( isRoute( value.routes.exportCsv, 'admin-columns.export.csv' ) ? { exportCsv: value.routes.exportCsv } : {} ) },
+		routes: { read: value.routes.read, ...( isRoute( value.routes.exportCsv, csvRoute ) ? { exportCsv: value.routes.exportCsv } : {} ) },
 	};
 }
 
@@ -2161,39 +2162,11 @@ function wirePreview(
 			inFlight = true;
 			server.disabled = tools.disabled = true;
 			try {
-				const parts: string[] = [];
-				let header = '';
-				for ( let start = 0; ; start += 100 ) {
-					if ( start > 10000 ) throw new Error( 'Query offset limit' );
-					previewStatus.textContent = 'Exporting from row ' + ( start + 1 );
-					const response = await postRoute( readBootstrap.ajaxUrl, readBootstrap.ajaxAction, route, {
-						view_id: id, expected_view_revision: revision, controls: query,
-						scope_request: { scope: 'current_page', selected_row_ids: [], selected_columns: result.columns.map( col => col.key ), respect_filters: true, respect_sort: true },
-						runtime: { page_size: 100, offset: start }
-					} );
-					if ( session.definitionId !== id || session.revision !== revision || session.authoredDirty || ! isObject( response ) ||
-						response.contract_version !== 1 || typeof response.csv !== 'string' || response.bytes !== new Blob( [ response.csv ] ).size ) throw new Error( 'Stale or malformed CSV' );
-					const csv = response.csv;
-					let quoted = false;
-					let end = 0;
-					let records = 0;
-					for ( let pos = 0; pos < csv.length; pos++ ) {
-						if ( csv[ pos ] === '"' ) quoted = ! quoted;
-						if ( ! quoted && csv[ pos ] === '\n' ) {
-							if ( ! records ) end = pos + 1;
-							records++;
-						}
-					}
-					if ( ! start ) header = csv.slice( 0, end );
-					if ( quoted || ! end || ! csv.endsWith( '\n' ) || header !== csv.slice( 0, end ) || records > 101 ) throw new Error( 'Invalid CSV page' );
-					parts.push( start ? csv.slice( end ) : csv );
-					if ( records < 101 ) break;
-				}
-				const link = document.createElement( 'a' );
-				link.href = URL.createObjectURL( new Blob( parts, { type: 'text/csv;charset=utf-8' } ) );
-				link.download = 'admin-columns-export.csv';
-				link.click();
-				window.setTimeout( () => URL.revokeObjectURL( link.href ), 1000 );
+				await exportMatches( id, revision, result.columns.map( col => col.key ), query,
+					payload => postRoute( readBootstrap.ajaxUrl, readBootstrap.ajaxAction, route, payload ),
+					() => session.definitionId === id && session.revision === revision && ! session.authoredDirty,
+					row => { previewStatus.textContent = 'Exporting from row ' + row; }
+				);
 				previewStatus.textContent = 'Server export ready. Page-only filters are excluded.';
 			} catch {
 				previewStatus.textContent = 'No file downloaded. Check access and saved revision, or narrow the server query below the offset limit.';
