@@ -7,3 +7,5 @@ On post edit screens select Connect or Disconnect and supply the target ID. Set 
 Flexible Content supports comma-separated layout names with a shared subfield schema. Clone stores an embedded schema. Both need configured subfields before publication. Tab separates rows on screens loading the shared toolkit, with plain headings as fallback. Image Select takes attachment ID and label pairs. Choose only images you can read.
 
 Scan orphan edges in pages of 100. Start with an empty position, then use the next UUID from the report. A read-only scan never deletes edges. Confirm cleanup separately. The repair transaction checks surviving endpoints and minimum bounds. CSV downloads use revision-checked batches of 100 with a continuation tied to the WordPress session, query, selected columns and site. Use stable sorting and avoid concurrent writes during export.
+
+For a clone, use Copy subfields from an existing group before adding manual subfields. The copy gets independent identities. Group and repeater imports accept one level of native scalar children. Review excluded provider properties before saving.

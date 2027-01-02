@@ -33,6 +33,12 @@ final class FieldValueNormalizer {
 			return null;
 		}
 
+		if ( $field['type'] === 'password' && ( ! function_exists( 'current_user_can' ) || ! current_user_can( 'manage_options' ) ) ) {
+			throw new InvalidArgumentException( 'Only administrators can change secret references.' );
+		}
+		if ( $field['type'] === 'hidden' && $value !== ( $field['settings']['fixed_value'] ?? '' ) ) {
+			throw new InvalidArgumentException( 'Hidden value differs from its definition.' );
+		}
 		$settings    = $field['settings'];
 		$required    = $this->boolSetting( $settings, 'required', false );
 		$emptyScalar = $value === null || $value === '';

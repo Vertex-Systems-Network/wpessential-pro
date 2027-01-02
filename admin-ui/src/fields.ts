@@ -428,6 +428,29 @@ function renderFields(
 			row.append( immutable );
 		}
 
+		if ( field.type === 'clone' && ! field.uuid && ( ! Array.isArray( field.subfields ) || ! field.subfields.length ) ) {
+			const source = document.createElement( 'select' );
+			source.setAttribute( 'aria-label', 'Copy schema from a group' );
+			source.add( new Option( 'Choose a group to copy', '' ) );
+			fields.forEach( ( candidate, at ) => {
+				if ( candidate.type === 'group' && Array.isArray( candidate.subfields ) && candidate.subfields.length ) {
+					source.add( new Option( String( candidate.label ), String( at ) ) );
+				}
+			} );
+			const copy = document.createElement( 'button' );
+			copy.type = 'button';
+			copy.className = 'button';
+			copy.textContent = 'Copy subfields';
+			copy.addEventListener( 'click', () => {
+				if ( ! source.value || ( Array.isArray( field.subfields ) && field.subfields.length ) ) return;
+				const children = fields[ Number( source.value ) ]?.subfields;
+				if ( ! Array.isArray( children ) || ! children.every( isObject ) ) return;
+				field.subfields = children.map( child => ( { key: child.key, label: child.label, type: child.type, settings: structuredClone( child.settings ?? {} ) } ) );
+				row.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+				renderFields( fields, types );
+			} );
+			if ( source.options.length > 1 ) row.append( source, copy );
+		}
 		row.append( fieldSettingsPanel( field, index ) );
 
 		const actions = document.createElement( 'div' );
@@ -709,7 +732,7 @@ function providerSettings( item: JsonObject, type: string, provider: string ): J
 			if ( ! ( Number( settings.step ) > 0 ) ) throw new Error( 'Step must be positive.' );
 		}
 	}
-	if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list' ].includes( type ) ) {
+	if ( [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list', 'image_select' ].includes( type ) ) {
 		const choices = item.choices ?? item.options;
 		if ( ! isObject( choices ) && ! Array.isArray( choices ) ) throw new Error( 'Static choices are required.' );
 		const mapped: Record< string, string > = {};
@@ -766,9 +789,9 @@ function importProfile( provider: string ): [ string, string, string ] {
 	return profile;
 }
 
-export function mapProviderFields( raw: unknown, provider: string ): JsonObject[] {
+export function mapProviderFields( raw: unknown, provider: string, nested = false ): JsonObject[] {
 	const [ , keyProperty, labelProperty ] = importProfile( provider );
-	const group: unknown = Array.isArray( raw ) && raw.length === 1 && isObject( raw[ 0 ] ) && Array.isArray( raw[ 0 ].fields ) ? raw[ 0 ] : raw;
+	const group: unknown = Array.isArray( raw ) && raw.length === 1 && isObject( raw[ 0 ] ) && ! raw[ 0 ].type && Array.isArray( raw[ 0 ].fields ) ? raw[ 0 ] : raw;
 	const items: unknown = isObject( group ) ? group.fields : group;
 	if ( ! Array.isArray( items ) || ! items.length || items.length > 50 ) throw new Error( 'Choose one group with 1–50 fields.' );
 	const names = new Set< string >();
@@ -787,7 +810,7 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 		const aliases = importTypes[ provider ];
 		const type = aliases && Object.prototype.hasOwnProperty.call( aliases, source ) ? ( aliases[ source ] ?? source ) : source === 'color_picker' ? 'color' : source;
 		if ( ! /^[a-z][a-z0-9_]{0,63}$/.test( key ) || names.has( key ) || ! label || label.length > 120 || /[<>]/.test( label ) ) throw new Error( 'Missing, duplicate or unsafe field identity: ' + key );
-		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list', 'true_false', 'phone', 'switcher', 'image', 'file', 'video', 'media', 'gallery', 'post_object', 'posts', 'user', 'taxonomy', 'oembed', 'date', 'time', 'datetime', 'text_list', 'markdown', 'code_editor' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
+		if ( ! [ 'text', 'textarea', 'email', 'url', 'number', 'range', 'color', 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'button_group', 'checkbox_list', 'true_false', 'phone', 'switcher', 'image', 'file', 'video', 'media', 'gallery', 'post_object', 'posts', 'user', 'taxonomy', 'oembed', 'date', 'time', 'datetime', 'text_list', 'markdown', 'code_editor', 'group', 'repeater', 'tab', 'message', 'wysiwyg', 'link', 'page_link', 'image_select', 'palette', 'currency', 'icon', 'unit', 'key_value' ].includes( type ) ) throw new Error( 'Unsupported field type for ' + key + ': ' + source );
 		names.add( key );
 		const settings = providerSettings( item, type, provider );
 		if ( acf && item.conditional_logic && item.conditional_logic !== '0' ) {
@@ -810,6 +833,18 @@ export function mapProviderFields( raw: unknown, provider: string ): JsonObject[
 		}
 		if ( [ 'user', 'taxonomy', 'page_link', 'nav_menu', 'sidebar' ].includes( type ) ) settings.reference_only = true;
 		const result: JsonObject = { uuid: null, key, label, type, settings, show_in_rest: false, rest_schema: 'auto' };
+		if ( nested && ! [ 'text', 'textarea', 'number', 'email', 'url', 'true_false', 'date', 'color', 'image' ].includes( type ) ) throw new Error( 'Review nested field ' + key + ' before importing.' );
+		if ( type === 'group' || type === 'repeater' ) {
+			result.subfields = mapProviderFields( item.sub_fields ?? item.fields, provider, true );
+			if ( type === 'repeater' ) {
+				for ( const limit of [ 'min', 'max' ] ) {
+					const count = item[ limit ];
+					if ( count === undefined || count === '' || ( limit === 'max' && ( count === 0 || count === '0' ) ) ) continue;
+					if ( ! /^\d{1,4}$/.test( String( count ) ) ) throw new Error( 'Invalid row bound.' );
+					settings[ limit + '_rows' ] = Number( count );
+				}
+			}
+		}
 		if ( typeof item.instructions === 'string' && item.instructions && item.instructions.length <= 500 && ! /[<>]/.test( item.instructions ) ) result.instructions = item.instructions;
 		return result;
 	} );
@@ -920,6 +955,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 						const imported = candidates[ index ]?.settings;
 						const keys = new Set( [ 'type', ...importProfile( provider.value ).slice( 1 ) ] );
 						if ( candidates[ index ]?.instructions ) keys.add( 'instructions' );
+						if ( candidates[ index ]?.subfields ) keys.add( 'sub_fields' in record ? 'sub_fields' : 'fields' );
 						if ( isObject( imported ) ) for ( const setting of Object.keys( imported ) ) {
 							for ( const key of accepted[ setting ] ?? [ setting ] ) keys.add( key );
 						}

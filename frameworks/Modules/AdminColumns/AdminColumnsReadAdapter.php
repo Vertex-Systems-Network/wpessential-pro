@@ -104,7 +104,11 @@ final readonly class AdminColumnsReadAdapter {
 		if ( $exportPosition && ! is_callable( [ $this->query, 'readExportPage' ] ) ) {
 			throw new RuntimeException( 'The source does not support export continuation.' );
 		}
-		$result = $exportPosition ? $this->query->readExportPage( $request, $context, $exportPosition ) : $this->query->read( $request, $context );
+		if ( $exportPosition ) {
+			$result = $this->query->readExportPage( $request, $context, $exportPosition );
+		} else {
+			$result = $this->query->read( $request, $context );
+		}
 		if ( ( $result['ok'] ?? false ) !== true ) {
 			return [
 				'contract_version' => self::CONTRACT_VERSION,

@@ -123,7 +123,7 @@ final readonly class PostMetaRegistrationCompiler {
 						&& function_exists( 'user_can' )
 						&& user_can( $userId, 'edit_post', $objectId );
 				},
-				'show_in_rest'      => $this->restExposure( $showInRest, $shape ),
+				'show_in_rest'      => $this->restExposure( $showInRest && ! in_array( $field['type'], [ 'password', 'hidden' ], true ), $shape ),
 				'revisions_enabled' => $revisionsEnabled,
 			],
 		];
