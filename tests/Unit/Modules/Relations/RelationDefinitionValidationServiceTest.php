@@ -110,11 +110,19 @@ final class RelationDefinitionValidationServiceTest extends TestCase
         ], array_column($published['issues'], 'id'));
     }
 
+    public function testUserRestrictionCanPublishWithPermanentDeletionGuard(): void
+    {
+        $payload = $this->payload();
+        $payload['deletion_policy'] = ['delete_edges' => true, 'from_object' => 'detach', 'to_object' => 'restrict'];
+        $report = $this->service()->validate(['payload' => $payload, 'status' => 'published']);
+        self::assertTrue($report['valid']);
+    }
+
     public function testExplicitPoliciesWithoutCertifiedEnforcementFailClosedAtPublish(): void
     {
         $payload = $this->payload();
         $payload['deletion_policy'] = [
-            'delete_edges' => true,
+            'delete_edges' => false,
             'from_object' => 'detach',
             'to_object' => 'restrict',
         ];

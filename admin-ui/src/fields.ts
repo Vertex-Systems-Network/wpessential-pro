@@ -983,7 +983,28 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					}
 				};
 				source.oninput = update;
-				provider.onchange = update;
+				const live = document.createElement( 'select' );
+				live.setAttribute( 'aria-label', 'Installed field groups' );
+				const config = document.getElementById( 'wpessential-fields-bootstrap' );
+				const data: unknown = JSON.parse( config?.textContent || '{}' );
+				const groups = isObject( data ) && Array.isArray( data.providerGroups ) ? data.providerGroups.filter( isObject ) : [];
+				const refresh = (): void => {
+					live.replaceChildren( new Option( 'Load installed group…', '' ) );
+					groups.forEach( ( group, index ) => {
+						if ( group.provider === provider.value ) live.add( new Option( String( group.title ), String( index ) ) );
+					} );
+					live.hidden = live.options.length === 1;
+				};
+				live.onchange = () => {
+					if ( live.value === '' ) return;
+					const group = groups[ Number( live.value ) ];
+					if ( group && group.provider === provider.value ) {
+						source.value = JSON.stringify( group.fields );
+						update();
+					}
+				};
+				refresh();
+				provider.onchange = () => { refresh(); update(); };
 				apply.onclick = () => {
 					const additions = update();
 					if ( busy || ! additions.length ) return;
@@ -993,7 +1014,7 @@ function bootBuilder( root: HTMLElement, bootstrap: Bootstrap ): void {
 					dialog.close();
 					builderForm.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 				};
-				dialog.append( intro, provider, example, source, status, omissions, apply, cancel );
+				dialog.append( intro, provider, live, example, source, status, omissions, apply, cancel );
 				dialog.onclose = () => dialog.remove();
 				document.body.append( dialog );
 				update();

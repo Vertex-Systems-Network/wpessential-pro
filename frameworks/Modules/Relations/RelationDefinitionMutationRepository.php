@@ -43,8 +43,9 @@ final readonly class RelationDefinitionMutationRepository implements DefinitionR
 			throw new InvalidArgumentException( 'Only the owning network administrator can change published network relations.' );
 		}
 		if ( $existing instanceof Definition && $oldNetwork && $existing->status->value !== 'draft'
-			&& ( $definition->status->value === 'draft' || ! RelationOwnership::eligible( $definition->payload ) ) ) {
-			throw new InvalidArgumentException( 'Used network definitions must retain their network identity and user endpoints.' );
+			&& ( $definition->status->value === 'draft' || ! RelationOwnership::eligible( $definition->payload )
+				|| ! $this->sameEndpoints( $existing, $definition ) ) ) {
+			throw new InvalidArgumentException( 'Used network definitions must retain their network identity and endpoint identities.' );
 		}
 		if ( $existing instanceof Definition && $oldNetwork !== $newNetwork && ( $existing->status->value !== 'draft' || $this->edges->revision( $definition->id ) !== 0 ) ) {
 			throw new InvalidArgumentException( 'Create a new relation instead of moving a used definition across scopes.' );
@@ -114,5 +115,16 @@ final readonly class RelationDefinitionMutationRepository implements DefinitionR
 		);
 
 		return $this->database->getRow( $sql ) !== null;
+	}
+
+	private function sameEndpoints( Definition $before, Definition $after ): bool {
+		foreach ( [ 'from', 'to' ] as $side ) {
+			foreach ( [ 'object_type', 'object_subtype' ] as $key ) {
+				if ( ( $before->payload[ $side ][ $key ] ?? null ) !== ( $after->payload[ $side ][ $key ] ?? null ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 }

@@ -1,0 +1,9 @@
+# Site settings and relation ownership
+
+Publish a group without object locations using site options, custom table or a registered provider. Edit under Settings → WPEssential Fields. Values belong to a site, definition UUID and field UUID. Renaming a label does not move data. The additive migration 081.create-field-site-values uses slot 810. Roll back by reverting the plugin and retaining the table. No existing meta is deleted or automatically copied. Register a FieldSiteProvider through wpessential_field_site_provider with provider, group and site arguments. Null deletes a value. Writes require read-back equality.
+
+The import dialog offers installed groups to administrators. Each profile accepts wpessential_field_groups_{profile} with groups and site ID. Supply arrays containing title and fields in the selected source format. Redux needs option names through wpessential_redux_option_names. Discovery depends on plugin version and registration timing. The import is a reviewed schema copy with one level of children and no values or callbacks. Review mapped settings before saving.
+
+Network edges use the main site's native objects and network users. Subsite IDs must never be passed as main-site IDs. Changing a published network endpoint requires a new definition. Site deletion policies require zero minimums. Term, comment and user restrictions stop permanent deletion before removal. For cascade register wpessential_relation_cascade_{type} with relation ID, side, removed ID and opposite ID. The provider owns downstream changes after edge cleanup.
+
+After changing a site storage mode, use Copy and keep originals in Settings. Pause concurrent edits first. The copy checks field identities, normalized values and conflicts before writes. A failed provider may have accepted earlier fields. Retry with the same source to skip identical values. Never use this to combine different groups or sites.

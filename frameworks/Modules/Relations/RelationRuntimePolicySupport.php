@@ -87,7 +87,7 @@ final readonly class RelationRuntimePolicySupport {
 			$issues[] = $this->issue(
 				'relation.runtime.deletion_policy.unsupported',
 				'deletion_policy',
-				'Use site endpoints with zero minimums. Restrict requires posts or media. Cascade requires a registered provider.',
+				'Use site endpoints with zero minimums. Cascade requires a registered provider.',
 			);
 		}
 
@@ -119,7 +119,7 @@ final readonly class RelationRuntimePolicySupport {
 			$issues[] = $this->issue(
 				'relation.runtime.multisite_scope.unsupported',
 				'multisite_scope',
-				'Network scope requires user endpoints and network user authority on the main site.',
+				'Network scope requires main-site native endpoints and network user authority on the main site.',
 			);
 		}
 
@@ -156,7 +156,7 @@ final readonly class RelationRuntimePolicySupport {
 		}
 		return match ( $payload['deletion_policy'][ $side . '_object' ] ?? 'detach' ) {
 			'detach' => true,
-			'restrict' => in_array( $type, [ 'post', 'media' ], true ),
+			'restrict' => true,
 			'cascade_provider' => function_exists( 'has_action' ) && has_action( 'wpessential_relation_cascade_' . $type ) !== false,
 			default => false,
 		};

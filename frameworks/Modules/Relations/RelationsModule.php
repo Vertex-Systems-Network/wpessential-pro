@@ -220,6 +220,14 @@ final class RelationsModule implements ModuleInterface {
 			};
 			add_filter( 'pre_delete_post', $guard, PHP_INT_MAX, 2 );
 			add_filter( 'pre_delete_attachment', $guard, PHP_INT_MAX, 2 );
+			// These core actions run before permanent removal and ignore return values.
+			foreach ( [ 'pre_delete_term' => 'term', 'delete_comment' => 'comment', 'delete_user' => 'user', 'wpmu_delete_user' => 'user' ] as $hook => $kind ) {
+				add_action( $hook, static function ( int $id ) use ( $edges, $site, $kind ): void {
+					if ( $site === get_current_blog_id() && ! $edges->deletionAllowed( $id, $kind ) ) {
+						wp_die( esc_html__( 'Disconnect protected relations before deletion.', 'wpessential' ), '', [ 'response' => 409 ] );
+					}
+				}, 1 );
+			}
 			foreach ( [ 'deleted_post' => 'post', 'deleted_comment' => 'comment', 'deleted_term' => 'term', 'deleted_user' => 'user' ] as $hook => $type ) {
 				add_action( $hook, static function ( int $id ) use ( $edges, $site, $type ): void {
 					if ( $site === get_current_blog_id() && ( $type !== 'user' || ! get_userdata( $id ) ) ) {

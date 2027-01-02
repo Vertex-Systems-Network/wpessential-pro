@@ -40,6 +40,9 @@ export const MODES: Choice[] = [
 	[ 'native_term_meta', 'Taxonomy terms' ],
 	[ 'native_user_meta', 'Users' ],
 	[ 'native_comment_meta', 'Comments' ],
+	[ 'native_options', 'Site settings — options' ],
+	[ 'custom_table', 'Site settings — custom table' ],
+	[ 'registered_provider', 'Site settings — registered provider' ],
 ];
 const ANCHOR: Record< string, { source: string; label: string } > = {
 	native_post_meta: { source: 'post_type', label: 'Enable for post types' },
@@ -292,6 +295,7 @@ export function visibilityEditor(): VisibilityEditor {
 	);
 
 	const set = ( nextMode: string, locations: unknown ): void => {
+		root.hidden = [ 'native_options', 'custom_table', 'registered_provider' ].includes( nextMode );
 		mode = ANCHOR[ nextMode ] ? nextMode : 'native_post_meta';
 		const spec = ANCHOR[ mode ] ?? { source: 'post_type', label: 'Enable for' };
 		const groups = ( Array.isArray( locations ) ? locations : [] ).map( ( group ) => ( Array.isArray( group ) ? group.filter( isObject ) : [] ) );
@@ -336,6 +340,7 @@ export function visibilityEditor(): VisibilityEditor {
 	};
 
 	const collect = ( current: string ): JsonObject[][] => {
+		if ( root.hidden ) return [];
 		const spec = ANCHOR[ current ] ?? { source: 'post_type', label: 'Enable for' };
 		const enabled = anchor.values();
 		const conditions = Array.from( list.querySelectorAll< HTMLElement >( '.wpessential-fields-condition' ) )

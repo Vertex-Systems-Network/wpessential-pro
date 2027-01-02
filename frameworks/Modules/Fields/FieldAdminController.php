@@ -121,6 +121,7 @@ final class FieldAdminController {
 		$editUrl = $listUrl . '&view=edit';
 		$bootstrap                           = [
 			'surface'     => 'custom-fields',
+			'providerGroups' => FieldProviderCatalog::groups(),
 			'ajaxUrl'     => function_exists( 'admin_url' ) ? admin_url( 'admin-ajax.php' ) : '',
 			'ajaxAction'  => $this->ajaxAction,
 			'routes'      => [

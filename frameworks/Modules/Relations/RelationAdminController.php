@@ -298,7 +298,7 @@ final class RelationAdminController {
 			'' => __( 'Default policy', 'wpessential' ), 'deny' => __( 'Hidden', 'wpessential' ), 'allow' => __( 'Exposed', 'wpessential' ),
 		] );
 		$this->selectRow( 'scope', __( 'Relation scope', 'wpessential' ), (string) ( $payload['multisite_scope'] ?? '' ), [
-			'' => __( 'Default scope', 'wpessential' ), 'site' => __( 'Site', 'wpessential' ), 'network' => __( 'Network (user pairs on the main site)', 'wpessential' ),
+			'' => __( 'Default scope', 'wpessential' ), 'site' => __( 'Site', 'wpessential' ), 'network' => __( 'Network (native objects on the main site)', 'wpessential' ),
 		] );
 		$this->selectRow(
 			'status',

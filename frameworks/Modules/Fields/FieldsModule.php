@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use LogicException;
+use WPEssential\Platform\Database\DatabaseAdapterInterface;
+use WPEssential\Platform\Database\Migrations\MigrationCoordinator;
 use WPEssential\Contracts\AbilityHandlerInterface;
 use WPEssential\Contracts\DefinitionRepositoryInterface;
 use WPEssential\Contracts\ModuleInterface;
@@ -44,6 +46,15 @@ final class FieldsModule implements ModuleInterface {
 	}
 
 	public function register( ServiceRegistryInterface $services ): void {
+		if ( $services->has( 'platform.database' ) && $services->has( 'platform.database.migrations' ) ) {
+			$db = $services->get( 'platform.database' );
+			$coordinator = $services->get( 'platform.database.migrations' );
+			if ( $db instanceof DatabaseAdapterInterface && $coordinator instanceof MigrationCoordinator ) {
+				$storage = new FieldSiteStorage( $db );
+				$coordinator->register( $storage );
+				$services->set( 'module.custom-fields.site-storage', $storage );
+			}
+		}
 		$definitions = $services->get( 'platform.definitions' );
 		$abilities   = $services->get( 'platform.abilities' );
 		$bridge      = $services->get( 'platform.abilities.wordpress' );
@@ -242,6 +253,14 @@ final class FieldsModule implements ModuleInterface {
 	}
 
 	public function boot( ServiceRegistryInterface $services ): void {
+		if ( function_exists( 'add_filter' ) && function_exists( 'is_admin' ) && is_admin() ) {
+			FieldProviderCatalog::register();
+		}
+		$siteStorage = null;
+		if ( $services->has( 'module.custom-fields.site-storage' ) ) {
+			$services->get( 'platform.database.migrations' )->runPending();
+			$siteStorage = $services->get( 'module.custom-fields.site-storage' );
+		}
 		$abilities        = $services->get( 'platform.abilities' );
 		$contexts         = $services->get( 'platform.abilities.contexts' );
 		$ajax             = $services->get( 'platform.ajax.dispatcher' );
@@ -281,7 +300,7 @@ final class FieldsModule implements ModuleInterface {
 			( new FieldPostMetaBox( $definitions, new FieldGroupPostTypeTargetCompiler(), $abilities, $contexts ) )->register();
 		}
 		if ( $definitions instanceof DefinitionRepositoryInterface && $abilities->descriptor( FieldTermUserScreens::ABILITY ) === null ) {
-			$screens = new FieldTermUserScreens( $definitions, $abilities, $contexts );
+			$screens = new FieldTermUserScreens( $definitions, $abilities, $contexts, siteStorage: $siteStorage ?? new FieldSiteStorage() );
 			// Each call checks edit_term / edit_user for the object itself.
 			$abilities->register(
 				new AbilityDescriptor(
