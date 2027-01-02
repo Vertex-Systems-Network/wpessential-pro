@@ -33,6 +33,12 @@ final class FieldValueNormalizer {
 			return null;
 		}
 
+		if ( $field['type'] === 'password' && ( ! function_exists( 'current_user_can' ) || ! current_user_can( 'manage_options' ) ) ) {
+			throw new InvalidArgumentException( 'Only administrators can change secret references.' );
+		}
+		if ( $field['type'] === 'hidden' && $value !== ( $field['settings']['fixed_value'] ?? '' ) ) {
+			throw new InvalidArgumentException( 'Hidden value differs from its definition.' );
+		}
 		$settings    = $field['settings'];
 		$required    = $this->boolSetting( $settings, 'required', false );
 		$emptyScalar = $value === null || $value === '';
@@ -103,6 +109,26 @@ final class FieldValueNormalizer {
 		if ( isset( self::COMPONENTS[ $type ] ) ) {
 			return $this->components( $field, $value );
 		}
+		if ( $type === 'hidden' ) {
+			$fixed = $field['settings']['fixed_value'] ?? '';
+			if ( ! is_string( $fixed ) || $value !== $fixed ) {
+				throw new InvalidArgumentException( 'Hidden value differs from its definition.' );
+			}
+			return $fixed;
+		}
+		if ( $type === 'password' ) {
+			if ( ! is_string( $value ) || ! isset( self::secretReferences()[ $value ] ) ) {
+				throw new InvalidArgumentException( 'Choose a registered secret reference.' );
+			}
+			return $value;
+		}
+		if ( $type === 'image_select' ) {
+			foreach ( (array) $value as $image ) {
+				if ( ! is_scalar( $image ) || ! ctype_digit( (string) $image ) || ! function_exists( 'wp_attachment_is_image' ) || ! wp_attachment_is_image( (int) $image ) || ! current_user_can( 'read_post', (int) $image ) ) {
+					throw new InvalidArgumentException( 'Choose an available image.' );
+				}
+			}
+		}
 		return match ( $type ) {
 			'text', 'textarea', 'code_editor', 'markdown', 'phone' => $this->stringValue( $field, $value ),
 			'email' => $this->emailValue( $field, $value ),
@@ -110,7 +136,7 @@ final class FieldValueNormalizer {
 			'number', 'range', 'angle' => $this->numberValue( $field, $value ),
 			'true_false', 'switcher', 'checkbox' => $this->booleanValue( $field, $value ),
 			'checkbox_list', 'text_list' => $this->scalarListValue( $field, $value ),
-			'radio', 'button_group', 'select', 'select_advanced', 'autocomplete', 'combobox' => $this->choiceValue( $field, $value ),
+			'image_select', 'radio', 'button_group', 'select', 'select_advanced', 'autocomplete', 'combobox' => $this->choiceValue( $field, $value ),
 			'date' => $this->dateValue( $field, $value ),
 			'time' => $this->timeValue( $field, $value ),
 			'datetime' => $this->dateTimeValue( $field, $value ),
@@ -121,8 +147,8 @@ final class FieldValueNormalizer {
 			'posts' => $this->positiveIntegerReferenceList( $field, $value ),
 			'taxonomy', 'user' => $this->wordpressEntityValue( $field, $value ),
 			'nav_menu', 'sidebar', 'icon' => $this->machineReference( $field, $value ),
-			'group' => $this->groupValue( $field, $value ),
-			'repeater' => $this->repeaterValue( $field, $value ),
+			'clone', 'group' => $this->groupValue( $field, $value ),
+			'flexible_content', 'repeater' => $this->repeaterValue( $field, $value ),
 			'relationship' => throw new InvalidArgumentException( 'Relationship values are owned by the Relations Engine and cannot be normalized as ordinary field meta.' ),
 			default => throw new InvalidArgumentException( sprintf( 'Field value normalization for type "%s" is not implemented yet.', $type ) ),
 		};
@@ -510,7 +536,16 @@ final class FieldValueNormalizer {
 			if ( ! is_array( $row ) || array_is_list( $row ) ) {
 				throw new InvalidArgumentException( sprintf( 'Repeater field "%s" rows must be objects/maps.', $field['key'] ) );
 			}
-			$rows[] = $this->normalizeRow( $field, $subfields, $row );
+			if ( $field['type'] === 'flexible_content' ) {
+				$layout = $row['_wpe_layout'] ?? '';
+				if ( ! in_array( $layout, self::layouts( $field ), true ) ) {
+					throw new InvalidArgumentException( 'Select a valid content layout.' );
+				}
+				unset( $row['_wpe_layout'] );
+				$rows[] = [ '_wpe_layout' => $layout ] + $this->normalizeRow( $field, $subfields, $row );
+			} else {
+				$rows[] = $this->normalizeRow( $field, $subfields, $row );
+			}
 		}
 		return $rows;
 	}
@@ -598,6 +633,25 @@ final class FieldValueNormalizer {
 			throw new InvalidArgumentException( sprintf( '%s must be numeric.', $label ) );
 		}
 		return $value;
+	}
+
+	/** @return array<string,string> */
+	public static function secretReferences(): array {
+		if ( ! function_exists( 'apply_filters' ) || ! current_user_can( 'manage_options' ) ) {
+			return [];
+		}
+		$result = [];
+		foreach ( (array) apply_filters( 'wpessential_field_secret_references', [] ) as $key => $label ) {
+			if ( is_string( $key ) && preg_match( '/^ref:[a-z0-9_-]{1,64}$/D', $key ) && is_string( $label ) ) {
+				$result[ $key ] = $label;
+			}
+		}
+		return $result;
+	}
+
+	/** @param array<string,mixed> $field @return list<string> */
+	public static function layouts( array $field ): array {
+		return array_values( array_unique( array_filter( array_map( 'trim', explode( ',', $field['settings']['layouts'] ?? 'Default' ) ), 'strlen' ) ) );
 	}
 
 	public const COMPONENTS = [

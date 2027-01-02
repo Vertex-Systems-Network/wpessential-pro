@@ -89,6 +89,12 @@ final class FieldPostMetaBox {
 		'button_group' => 'radio',
 		'checkbox_list' => 'checkbox',
 		'group'      => 'group',
+		'flexible_content' => 'repeater',
+		'clone' => 'group',
+		'image_select' => 'select',
+		'hidden' => 'hidden',
+		'password' => 'select',
+		'relationship' => 'relation',
 		'repeater'   => 'repeater',
 	];
 
@@ -127,7 +133,7 @@ final class FieldPostMetaBox {
 	private function render( object $group, WP_Post $post ): void {
 		wp_nonce_field( self::NONCE, self::NONCE );
 		printf( '<input type="hidden" name="wpe_fields_revision[%s]" value="%d">', esc_attr( $group->id ), (int) $group->revision );
-		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<table class="form-table" data-wpe-sections="All sections" role="presentation"><tbody>';
 		self::renderRows(
 			(array) ( $group->payload['fields'] ?? [] ),
 			'wpe_fields[' . $group->id . ']',
@@ -147,6 +153,10 @@ final class FieldPostMetaBox {
 		foreach ( $fields as $field ) {
 			$type = (string) ( $field['type'] ?? '' );
 			$uuid = (string) ( $field['uuid'] ?? '' );
+			if ( $type === 'tab' ) {
+				echo '<tr data-wpe-section="' . esc_attr( (string) $field['label'] ) . '"><th colspan="2"><h3>' . esc_html( (string) $field['label'] ) . '</h3></th></tr>';
+				continue;
+			}
 			if ( in_array( $type, [ 'heading', 'separator', 'accordion', 'message' ], true ) ) {
 				$title = esc_html( (string) ( $field['label'] ?? '' ) );
 				$copy = esc_html( (string) ( $field['instructions'] ?? '' ) );
@@ -168,11 +178,40 @@ final class FieldPostMetaBox {
 			}
 			$id    = 'wpe-field-' . $uuid;
 			$name  = $namePrefix . '[' . $uuid . ']';
-			$value = $valueOf( $uuid );
+			if ( $type === 'hidden' ) {
+				echo '<tr style="display:none"><td colspan="2"><input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $field['settings']['fixed_value'] ?? '' ) . '"></td></tr>';
+				continue;
+			}
+			$value = $type === 'relationship' ? null : $valueOf( $uuid );
 			$conditions = FieldConditionalLogic::groups( (array) ( $field['settings'] ?? [] ) );
 			$hideOnMatch = ( $field['settings']['conditional_action'] ?? 'show' ) === 'hide';
 			echo '<tr data-wpe-key="' . esc_attr( (string) ( $field['key'] ?? '' ) ) . '"' . ( $conditions !== [] ? ( $hideOnMatch ? ' data-wpe-invert="1"' : '' ) . ' data-wpe-conditions="' . esc_attr( (string) wp_json_encode( $conditions ) ) . '"' : '' ) . '><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( (string) ( $field['label'] ?? $field['key'] ?? '' ) ) . '</label>' . self::keyBadge( (string) ( $field['key'] ?? '' ) ) . '</th><td>';
-			if ( $type === 'wysiwyg' && function_exists( 'wp_editor' ) ) {
+			if ( $type === 'password' ) {
+				$refs = FieldValueNormalizer::secretReferences();
+				if ( ! $refs || ( $value && ! isset( $refs[ $value ] ) ) ) {
+					echo esc_html__( 'Reference unavailable. The saved selection is preserved.', 'wpessential' );
+				} else {
+					$field['settings']['choices'] = $refs;
+					self::renderChoices( 'select', $field, $id, $name, $value );
+				}
+			} elseif ( $type === 'relationship' ) {
+				if ( current_user_can( 'manage_options' ) && str_starts_with( $namePrefix, 'wpe_fields[' ) ) {
+					echo '<select id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '[operation]"><option value="">Keep connections</option><option value="connect">Connect</option><option value="disconnect">Disconnect</option></select> <input type="number" min="1" aria-label="Target ID" name="' . esc_attr( $name ) . '[target]" placeholder="Target ID">';
+				} else {
+					echo esc_html__( 'Manage connections in Relations.', 'wpessential' );
+				}
+			} elseif ( $type === 'image_select' ) {
+				$list = ( $field['settings']['multiple'] ?? false ) === true;
+				$selected = array_map( 'strval', (array) $value );
+				$control = esc_attr( $name . ( $list ? '[]' : '' ) );
+				echo '<input type="hidden" name="' . $control . '" value="">';
+				foreach ( self::choices( $field ) as $key => $caption ) {
+					if ( ! ctype_digit( (string) $key ) || ! wp_attachment_is_image( (int) $key ) || ! current_user_can( 'read_post', (int) $key ) ) {
+						continue;
+					}
+					echo '<label><input type="' . ( $list ? 'checkbox' : 'radio' ) . '" name="' . $control . '" value="' . esc_attr( (string) $key ) . '"' . checked( in_array( (string) $key, $selected, true ), true, false ) . '>' . wp_get_attachment_image( (int) $key, 'thumbnail' ) . esc_html( $caption ) . '</label>';
+				}
+			} elseif ( $type === 'wysiwyg' && function_exists( 'wp_editor' ) ) {
 				wp_editor( is_string( $value ) ? $value : '', 'wpe' . str_replace( '-', '', $uuid ), [ 'textarea_name' => $name, 'textarea_rows' => 6, 'media_buttons' => false ] );
 			} elseif ( $type === 'key_value' ) {
 				$lines = [];
@@ -200,7 +239,7 @@ final class FieldPostMetaBox {
 				echo '<textarea rows="4" class="large-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" placeholder="' . esc_attr( $hint ) . '">' . esc_textarea( implode( "\n", array_map( 'strval', (array) $value ) ) ) . '</textarea>';
 			} elseif ( in_array( $type, [ 'textarea', 'markdown', 'code_editor', 'wysiwyg', 'block_editor' ], true ) ) {
 				echo '<textarea class="large-text" rows="' . esc_attr( (string) max( 1, min( 100, (int) ( $field['settings']['rows'] ?? 4 ) ) ) ) . '" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( is_scalar( $value ) ? (string) $value : '' ) . '</textarea>';
-			} elseif ( $type === 'group' || $type === 'repeater' ) {
+			} elseif ( in_array( $type, [ 'group', 'repeater', 'flexible_content', 'clone' ], true ) ) {
 				self::renderContainer( $type, $field, $id, $name, $value );
 			} elseif ( in_array( $type, [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
 				self::renderChoices( $type, $field, $id, $name, $value );
@@ -343,6 +382,8 @@ JS
 	 */
 	private static function renderContainer( string $type, array $field, string $id, string $name, mixed $value ): void {
 		$subfields = array_values( array_filter( (array) ( $field['subfields'] ?? [] ), static fn ( mixed $sub ): bool => is_array( $sub ) && isset( self::INPUTS[ (string) ( $sub['type'] ?? '' ) ] ) && ! isset( FieldValueNormalizer::COMPONENTS[ $sub['type'] ] ) && ! in_array( $sub['type'], [ 'group', 'repeater' ], true ) ) );
+		$flexible = $type === 'flexible_content';
+		$type = $flexible ? 'repeater' : ( $type === 'clone' ? 'group' : $type );
 		$rows      = $type === 'group' ? [ is_array( $value ) ? $value : [] ] : array_values( array_filter( is_array( $value ) ? $value : [], 'is_array' ) );
 		$settings = $field['settings'] ?? [];
 		$max = $settings['max_rows'] ?? -1;
@@ -361,6 +402,13 @@ JS
 			if ( $type === 'repeater' ) {
 				$legend = $label . ' ' . ( $index + 1 );
 				echo '<legend>' . esc_html( $legend ) . '</legend>';
+			}
+			if ( $flexible ) {
+				echo '<label>Layout <select name="' . esc_attr( $rowName ) . '[_wpe_layout]"><option value="">Choose layout</option>';
+				foreach ( FieldValueNormalizer::layouts( $field ) as $layout ) {
+					echo '<option value="' . esc_attr( $layout ) . '"' . selected( $layout, $row['_wpe_layout'] ?? '', false ) . '>' . esc_html( $layout ) . '</option>';
+				}
+				echo '</select></label>';
 			}
 			if ( ( $settings['row_layout'] ?? '' ) === 'grid' ) {
 				echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px">';
@@ -510,6 +558,29 @@ JS
 					continue;
 				}
 				try {
+					if ( $type === 'relationship' ) {
+						$operation = $raw['operation'] ?? '';
+						if ( $operation === '' ) {
+							continue;
+						}
+						$target = filter_var( $raw['target'] ?? null, FILTER_VALIDATE_INT, [ 'options' => [ 'min_range' => 1 ] ] );
+						if ( ! $post instanceof WP_Post || ! current_user_can( 'edit_post', $postId )
+							|| ! FieldLocationMatcher::matches( (array) ( $group->payload['locations'] ?? [] ), FieldLocationMatcher::postContext( $postId, $post->post_type, $post->post_status ) )
+							|| ! $target || ! in_array( $operation, [ 'connect', 'disconnect' ], true ) || ! current_user_can( 'manage_options' )
+							|| $group->status !== DefinitionStatus::Published || (int) ( $revisions[ $groupId ] ?? 0 ) !== $group->revision
+							|| ! in_array( $groupId, array_column( $this->groupsFor( $post->post_type ), 'id' ), true ) ) {
+							throw new \RuntimeException( 'Connection requires a current published group and a positive target ID.' );
+						}
+						$relationId = $byUuid[ $uuid ]['settings']['relation_id'] ?? '';
+						$relation = $this->definitions->get( $relationId );
+						if ( ( $relation?->payload['from']['object_type'] ?? '' ) !== 'post' ) {
+							throw new \RuntimeException( 'Choose a post-source relation.' );
+						}
+						$this->abilities->execute( 'wpessential/relations/' . $operation, [
+							'relation_definition_id' => $relationId, 'from_object_id' => $postId, 'to_object_id' => $target,
+						], $this->context() );
+						continue;
+					}
 					$this->abilities->execute(
 						'wpessential/fields/write-value',
 						[
@@ -580,6 +651,12 @@ JS
 	/** Form strings in the shape the write-value Ability expects; empty means "no value". */
 	/** @param array<string,mixed> $field */
 	public static function value( string $type, mixed $raw, array $field = [] ): mixed {
+		if ( $type === 'hidden' ) {
+			return $field['settings']['fixed_value'] ?? '';
+		}
+		if ( $type === 'image_select' ) {
+			return self::choiceValue( $field, $raw );
+		}
 		if ( isset( FieldValueNormalizer::COMPONENTS[ $type ] ) ) {
 			return is_array( $raw ) && array_filter( $raw, static fn ( mixed $item ): bool => $item !== '' ) === [] ? null : $raw;
 		}
@@ -597,7 +674,7 @@ JS
 			$lines = is_array( $raw ) ? $raw : preg_split( '/\R/', (string) $raw );
 			return array_values( array_filter( array_map( 'trim', array_filter( (array) $lines, 'is_scalar' ) ), static fn ( string $line ): bool => $line !== '' ) );
 		}
-		if ( $type === 'group' || $type === 'repeater' ) {
+		if ( in_array( $type, [ 'group', 'repeater', 'flexible_content', 'clone' ], true ) ) {
 			return self::containerValue( $type, $raw, $field );
 		}
 		if ( in_array( $type, [ 'select', 'select_advanced', 'combobox', 'autocomplete', 'radio', 'checkbox_list', 'button_group' ], true ) ) {
@@ -658,7 +735,7 @@ JS
 
 			return $out;
 		};
-		if ( $type === 'group' ) {
+		if ( $type === 'group' || $type === 'clone' ) {
 			$group = $row( $raw );
 
 			return $group === [] ? null : $group;
@@ -666,6 +743,9 @@ JS
 		$rows = [];
 		foreach ( is_array( $raw ) ? $raw : [] as $posted ) {
 			$one = $row( $posted );
+			if ( $type === 'flexible_content' && is_string( $posted['_wpe_layout'] ?? null ) && $posted['_wpe_layout'] !== '' ) {
+				$one['_wpe_layout'] = $posted['_wpe_layout'];
+			}
 			if ( array_filter( $one, static fn ( mixed $v ): bool => $v !== false ) !== [] ) {
 				$rows[] = $one;
 			}

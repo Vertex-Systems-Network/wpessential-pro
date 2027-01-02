@@ -518,6 +518,8 @@ final class AdminColumnsModule implements ModuleInterface {
 				'runtime'                => [
 					'type'                 => 'object',
 					'properties'           => [
+						'sequence' => [ 'type' => 'boolean' ],
+						'continuation' => [ 'type' => 'string', 'maxLength' => 64 ],
 						'page_size' => [
 							'type'    => 'integer',
 							'minimum' => 1,
@@ -559,6 +561,7 @@ final class AdminColumnsModule implements ModuleInterface {
 					'minimum' => 0,
 					'maximum' => 8388608,
 				],
+				'continuation' => [ 'type' => 'string', 'maxLength' => 64 ],
 				'csv'              => [
 					'type'      => 'string',
 					'maxLength' => 8388608,

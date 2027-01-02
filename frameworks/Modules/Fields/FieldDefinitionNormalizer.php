@@ -52,7 +52,7 @@ final class FieldDefinitionNormalizer {
 			$settings = array_replace( $preset->defaults, $settings );
 		}
 
-		if ( in_array( $type, [ 'group', 'repeater' ], true ) ) {
+		if ( in_array( $type, [ 'group', 'repeater', 'clone', 'flexible_content' ], true ) ) {
 			if ( isset( $settings['row_layout'] ) && ! in_array( $settings['row_layout'], [ 'stack', 'grid' ], true ) ) {
 				throw new InvalidArgumentException( 'Choose a stacked or grid layout.' );
 			}
@@ -66,7 +66,7 @@ final class FieldDefinitionNormalizer {
 					throw new InvalidArgumentException( 'Use a short plain-text row label.' );
 				}
 			}
-			if ( $type === 'repeater' ) {
+			if ( $type === 'repeater' || $type === 'flexible_content' ) {
 				foreach ( [ 'min_rows', 'max_rows' ] as $name ) {
 					if ( isset( $settings[ $name ] ) ) {
 						$this->nonNegativeInt( $settings[ $name ], $name );
@@ -249,6 +249,17 @@ final class FieldDefinitionNormalizer {
 			throw new InvalidArgumentException( 'Field rest_schema V1 must be "auto" so the certified compiler derives the native schema.' );
 		}
 
+		if ( in_array( $type, [ 'password', 'relationship', 'hidden' ], true ) ) {
+			$showInRest = false;
+		}
+		if ( $type === 'password' && array_diff_key( $settings, array_flip( [ 'required', 'conditional_logic', 'conditional_enabled', 'conditional_action', 'conditional_match' ] ) ) ) {
+			throw new InvalidArgumentException( 'Secret fields accept reference selection only.' );
+		}
+		foreach ( [ 'fixed_value', 'layouts', 'relation_id' ] as $option ) {
+			if ( isset( $settings[ $option ] ) && ( ! is_string( $settings[ $option ] ) || strlen( $settings[ $option ] ) > 512 || preg_match( '/[<>[:cntrl:]]/', $settings[ $option ] ) ) ) {
+				throw new InvalidArgumentException( 'Invalid field configuration.' );
+			}
+		}
 		$repeat    = $this->repeatability( $field, $descriptor );
 		$subfields = $this->subfields( $field, $descriptor );
 
@@ -263,7 +274,7 @@ final class FieldDefinitionNormalizer {
 			'editor_control'        => $descriptor->editorControl,
 			'editor_strategy'       => $descriptor->enhancedControlRequired ? 'enhanced' : 'standard',
 			'native_browser_picker' => false,
-			'stores_value'          => $descriptor->storesValue,
+			'stores_value'          => $type === 'relationship' ? false : $descriptor->storesValue,
 			'show_in_rest'          => $showInRest,
 			'rest_schema'           => $restSchema,
 			'settings'              => $settings,
@@ -395,7 +406,7 @@ final class FieldDefinitionNormalizer {
 		if ( ! is_array( $value ) || ! array_is_list( $value ) ) {
 			throw new InvalidArgumentException( 'subfields must be a list.' );
 		}
-		$supportsSubfields = in_array( $descriptor->key, [ 'group', 'repeater' ], true );
+		$supportsSubfields = in_array( $descriptor->key, [ 'group', 'repeater', 'clone', 'flexible_content' ], true );
 		if ( ! $supportsSubfields && $value !== [] ) {
 			throw new InvalidArgumentException( sprintf( 'Field type "%s" cannot contain subfields.', $descriptor->key ) );
 		}
