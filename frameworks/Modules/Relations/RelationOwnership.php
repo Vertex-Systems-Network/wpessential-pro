@@ -23,9 +23,10 @@ final readonly class RelationOwnership {
 
 	/** @param array<string,mixed> $payload */
 	public static function eligible( array $payload ): bool {
+		$native = [ 'user', 'term', 'post', 'media', 'comment' ];
 		return ( $payload['multisite_scope'] ?? null ) === 'network'
-			&& ( $payload['from']['object_type'] ?? null ) === 'user'
-			&& ( $payload['to']['object_type'] ?? null ) === 'user';
+			&& in_array( $payload[ 'from' ]['object_type'] ?? null, $native, true )
+			&& in_array( $payload[ 'to' ]['object_type'] ?? null, $native, true );
 	}
 
 	public function site( string $id ): int {
@@ -35,7 +36,7 @@ final readonly class RelationOwnership {
 		}
 		if ( ! self::eligible( $definition->payload ) || ! self::authorized()
 			|| get_current_blog_id() !== $this->scope->siteId || get_current_network_id() !== $this->scope->networkId ) {
-			throw new RuntimeException( 'Network user relations require the owning network main site and network user authority.' );
+			throw new RuntimeException( 'Network relations require the owning network main site and network user authority.' );
 		}
 		return 0;
 	}

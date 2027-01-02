@@ -51,6 +51,7 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		private $can = null,
 		private readonly FieldValueNormalizer $values = new FieldValueNormalizer(),
 		private readonly FieldValuePersistenceGuard $guard = new FieldValuePersistenceGuard(),
+		private readonly FieldSiteStorage $siteStorage = new FieldSiteStorage(),
 	) {
 		$this->meta = $meta ?? [
 			'comment.get' => 'get_comment_meta',
@@ -74,6 +75,12 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 	 */
 	public static function targets( array $payload ): ?array {
 		$mode = (string) ( $payload['storage']['mode'] ?? '' );
+		if ( in_array( $mode, FieldSiteStorage::MODES, true ) ) {
+			if ( ! empty( $payload['locations'] ) ) {
+				throw new InvalidArgumentException( 'Site settings cannot use object locations.' );
+			}
+			return [ 'kind' => 'site', 'keys' => [ 'site' ] ];
+		}
 		if ( ! isset( self::MODES[ $mode ] ) ) {
 			return null;
 		}
@@ -128,6 +135,11 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 	}
 
 	public function register(): void {
+		add_action( 'admin_menu', function (): void {
+			if ( $this->groups( 'site' ) ) {
+				add_options_page( 'WPEssential Fields', 'WPEssential Fields', 'manage_options', 'wpe-site-fields', [ $this, 'sitePage' ] );
+			}
+		} );
 		add_action( 'init', [ $this, 'hook' ], 99 );
 		add_action( 'add_meta_boxes_comment', [ $this, 'addCommentBox' ] );
 		add_action( 'edit_comment', [ $this, 'saveComment' ] );
@@ -229,6 +241,36 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		FieldPostMetaBox::printConditionsScript();
 	}
 
+	public function sitePage(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$id = get_current_blog_id();
+		$groups = $this->groupsFor( 'site', [ 'site' ] );
+		if ( isset( $_POST['wpe_object_fields'] ) ) {
+			check_admin_referer( self::NONCE, self::NONCE );
+			$this->saveSubmitted( 'site', $id );
+		}
+		echo '<div class="wrap"><h1>WPEssential Fields</h1>';
+		foreach ( $groups as $group ) {
+			ob_start();
+			try {
+				$this->renderGroups( [ $group ], 'site', $id );
+				$html = ob_get_clean();
+			} catch ( Throwable ) {
+				ob_end_clean();
+				echo '<p>' . esc_html( $group->payload['title'] ?? $group->id ) . ' — storage unavailable.</p>';
+				continue;
+			}
+			echo '<form method="post"><h2>' . esc_html( $group->payload['title'] ?? $group->id ) . '</h2>';
+			echo '<input type="hidden" name="wpe_site_revision" value="' . esc_attr( (string) $group->revision ) . '">';
+			echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- renderGroups escapes field markup.
+			submit_button();
+			echo '</form>';
+		}
+		echo '</div>';
+	}
+
 	public function saveTerm( int $termId ): void {
 		$this->saveSubmitted( 'term', $termId );
 	}
@@ -268,6 +310,7 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 					$this->abilities->execute(
 						self::ABILITY,
 						[
+							'expected_revision' => 'site' === $kind ? (int) ( $_POST['wpe_site_revision'] ?? 0 ) : 0,
 							'object_type' => $kind,
 							'object_id'   => $id,
 							'group_id'    => $group->id,
@@ -277,6 +320,9 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 						$context,
 					);
 				} catch ( Throwable ) {
+					if ( 'site' === $kind ) {
+						echo '<p role="alert">' . esc_html( $field['key'] ) . ' could not be saved. Reload and check the field and storage provider.</p>';
+					}
 					continue; // Same rule as posts: one bad field never loses the others.
 				}
 			}
@@ -287,15 +333,18 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 	public function handle( array $input, ExecutionContext $context ): mixed {
 		$kind = (string) ( $input['object_type'] ?? '' );
 		$id   = (int) ( $input['object_id'] ?? 0 );
-		if ( ! in_array( $kind, [ 'term', 'user', 'comment' ], true ) || $id < 1 ) {
-			throw new InvalidArgumentException( 'object_type must be term, comment or user with a positive object_id.' );
+		if ( ! in_array( $kind, [ 'term', 'user', 'comment', 'site' ], true ) || $id < 1 ) {
+			throw new InvalidArgumentException( 'object_type must be term, comment, site or user with a positive object_id.' );
 		}
-		if ( ! ( $this->can )( $kind, $id ) ) {
+		if ( 'site' === $kind ? ( $id !== $context->siteId || $id !== get_current_blog_id() || ! current_user_can( 'manage_options' ) ) : ! ( $this->can )( $kind, $id ) ) {
 			throw new InvalidArgumentException( sprintf( 'You cannot edit this %s.', $kind ) );
 		}
 		$group = $this->definitions->get( (string) ( $input['group_id'] ?? '' ) );
 		if ( $group === null || $group->status !== DefinitionStatus::Published || ( self::targets( $group->payload )['kind'] ?? null ) !== $kind ) {
 			throw new InvalidArgumentException( sprintf( 'Field Group is not a published %s field group.', $kind ) );
+		}
+		if ( 'site' === $kind && ( $group->ownerSurfaceId !== FieldGroupDefinitionNormalizer::OWNER_SURFACE_ID || $group->type !== FieldGroupDefinitionNormalizer::DEFINITION_TYPE || $group->revision !== ( $input['expected_revision'] ?? null ) ) ) {
+			throw new InvalidArgumentException( 'Invalid site field owner or stale group revision.' );
 		}
 		if ( $kind === 'comment' && ( $context->siteId !== get_current_blog_id() || ! in_array( $group->id, array_column( $this->commentGroups( $id ), 'id' ), true ) ) ) {
 			throw new InvalidArgumentException( 'Field group does not apply to this comment.' );
@@ -305,7 +354,9 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 			throw new InvalidArgumentException( 'Unknown field.' );
 		}
 		$value = $this->guard->assertSafe( $this->values->normalize( $field, $input['value'] ?? null ) );
-		if ( $value === null ) {
+		if ( 'site' === $kind ) {
+			$this->siteStorage->write( $group->payload['storage']['mode'], $group->id, $field['uuid'], $value );
+		} elseif ( $value === null ) {
 			( $this->meta[ $kind . '.delete' ] )( $id, (string) $field['key'] );
 		} else {
 			( $this->meta[ $kind . '.update' ] )( $id, (string) $field['key'], $value );
@@ -323,6 +374,9 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		$field = array_column( (array) ( $group->payload['fields'] ?? [] ), null, 'uuid' )[ $uuid ] ?? null;
 		if ( ! is_array( $field ) ) {
 			return null;
+		}
+		if ( 'site' === $kind ) {
+			return $this->siteStorage->read( $group->payload['storage']['mode'], $group->id, $uuid );
 		}
 		$value = ( $this->meta[ $kind . '.get' ] )( $id, (string) $field['key'], true );
 

@@ -66,10 +66,14 @@ final readonly class RelationEdgeMutationService {
 	}
 
 	public function postDeletionAllowed( int $post ): bool {
+		return $this->deletionAllowed( $post, 'post' );
+	}
+
+	public function deletionAllowed( int $post, string $kind ): bool {
 		try {
 			foreach ( $this->endpointPolicies() as $id => $policy ) {
-				if ( ( ( $policy['deletion_policy']['from_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countBySource( $id, $post ) > 0 )
-					|| ( ( $policy['deletion_policy']['to_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countByTarget( $id, $post ) > 0 ) ) {
+				if ( ( self::kind( $policy['from']['object_type'] ) === $kind && ( $policy['deletion_policy']['from_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countBySource( $id, $post ) > 0 )
+					|| ( self::kind( $policy['to']['object_type'] ) === $kind && ( $policy['deletion_policy']['to_object'] ?? 'detach' ) === 'restrict' && $this->gateway->countByTarget( $id, $post ) > 0 ) ) {
 					return false;
 				}
 			}
