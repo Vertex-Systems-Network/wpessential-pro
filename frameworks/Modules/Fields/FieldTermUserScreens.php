@@ -250,6 +250,24 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		if ( isset( $_POST['wpe_object_fields'] ) ) {
 			check_admin_referer( self::NONCE, self::NONCE );
 			$this->saveSubmitted( 'site', $id );
+		} elseif ( isset( $_POST['wpe_copy_group'], $_POST['wpe_copy_from'] ) && $this->contexts && $this->abilities ) {
+			$groupId = sanitize_text_field( wp_unslash( (string) $_POST['wpe_copy_group'] ) );
+			$revision = (int) ( $_POST['wpe_site_revision'] ?? 0 );
+			check_admin_referer( 'wpe_copy_' . $groupId . '_' . $revision );
+			$current = $this->contexts->current();
+			$context = new ExecutionContext( principal: $current->principal, siteId: $current->siteId, channel: ExecutionChannel::Ui, networkId: $current->networkId, correlationId: $current->correlationId );
+			try {
+				$this->abilities->execute( self::ABILITY, [
+					'object_type' => 'site',
+					'object_id' => $id,
+					'group_id' => $groupId,
+					'expected_revision' => $revision,
+					'copy_from' => sanitize_key( wp_unslash( (string) $_POST['wpe_copy_from'] ) ),
+				], $context );
+				echo '<p role="status">Storage copy finished. Source retained.</p>';
+			} catch ( Throwable ) {
+				echo '<p role="alert">Copy incomplete. Check the storage providers, group revision and conflicting values. Source retained.</p>';
+			}
 		}
 		echo '<div class="wrap"><h1>WPEssential Fields</h1>';
 		foreach ( $groups as $group ) {
@@ -264,9 +282,19 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 			}
 			echo '<form method="post"><h2>' . esc_html( $group->payload['title'] ?? $group->id ) . '</h2>';
 			echo '<input type="hidden" name="wpe_site_revision" value="' . esc_attr( (string) $group->revision ) . '">';
-			echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- renderGroups escapes field markup.
+			echo '<table class="form-table"><tbody>' . $html . '</tbody></table>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- renderGroups escapes field markup.
 			submit_button();
-			echo '</form>';
+			echo '</form><form method="post">';
+			wp_nonce_field( 'wpe_copy_' . $group->id . '_' . $group->revision );
+			echo '<input type="hidden" name="wpe_copy_group" value="' . esc_attr( $group->id ) . '">';
+			echo '<input type="hidden" name="wpe_site_revision" value="' . esc_attr( (string) $group->revision ) . '">';
+			echo '<label>Copy missing values from <select name="wpe_copy_from">';
+			foreach ( FieldSiteStorage::MODES as $mode ) {
+				if ( $mode !== $group->payload['storage']['mode'] ) {
+					echo '<option value="' . esc_attr( $mode ) . '">' . esc_html( $mode ) . '</option>';
+				}
+			}
+			echo '</select></label> <button type="submit" class="button">Copy and keep originals</button></form>';
 		}
 		echo '</div>';
 	}
@@ -346,6 +374,12 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 		if ( 'site' === $kind && ( $group->ownerSurfaceId !== FieldGroupDefinitionNormalizer::OWNER_SURFACE_ID || $group->type !== FieldGroupDefinitionNormalizer::DEFINITION_TYPE || $group->revision !== ( $input['expected_revision'] ?? null ) ) ) {
 			throw new InvalidArgumentException( 'Invalid site field owner or stale group revision.' );
 		}
+		if ( 'site' === $kind && isset( $input['copy_from'] ) ) {
+			if ( $context->channel !== ExecutionChannel::Ui ) {
+				throw new InvalidArgumentException( 'Use the settings screen to copy values.' );
+			}
+			return $this->copySiteValues( $group, $input['copy_from'] );
+		}
 		if ( $kind === 'comment' && ( $context->siteId !== get_current_blog_id() || ! in_array( $group->id, array_column( $this->commentGroups( $id ), 'id' ), true ) ) ) {
 			throw new InvalidArgumentException( 'Field group does not apply to this comment.' );
 		}
@@ -368,6 +402,40 @@ final class FieldTermUserScreens implements AbilityHandlerInterface {
 			'field_key'   => (string) $field['key'],
 			'value'       => $value,
 		];
+	}
+
+	/** @return array{copied:int} */
+	private function copySiteValues( Definition $group, string $source ): array {
+		$mode = $group->payload['storage']['mode'];
+		if ( ! in_array( $source, FieldSiteStorage::MODES, true ) || $source === $mode ) {
+			throw new InvalidArgumentException( 'Choose a distinct site storage source.' );
+		}
+		$pending = [];
+		foreach ( $group->payload['fields'] as $field ) {
+			if ( false === ( $field['stores_value'] ?? true ) ) {
+				continue;
+			}
+			$uuid = $field['uuid'];
+			$value = $this->siteStorage->read( $source, $group->id, $uuid );
+			if ( null === $value ) {
+				continue;
+			}
+			$safe = $this->guard->assertSafe( $this->values->normalize( $field, $value ) );
+			$current = $this->siteStorage->read( $mode, $group->id, $uuid );
+			if ( $safe !== $value || ( null !== $current && $current !== $safe ) ) {
+				throw new InvalidArgumentException( 'Field storage conflict.' );
+			}
+			if ( null === $current ) {
+				$pending[ $uuid ] = $safe;
+			}
+		}
+		foreach ( $pending as $uuid => $safe ) {
+			if ( null !== $this->siteStorage->read( $mode, $group->id, $uuid ) || $this->siteStorage->read( $source, $group->id, $uuid ) !== $safe ) {
+				throw new InvalidArgumentException( 'Field changed while copying.' );
+			}
+			$this->siteStorage->write( $mode, $group->id, $uuid, $safe );
+		}
+		return [ 'copied' => count( $pending ) ];
 	}
 
 	private function read( string $kind, int $id, Definition $group, string $uuid ): mixed {
