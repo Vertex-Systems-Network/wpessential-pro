@@ -23,6 +23,11 @@ use WPEssential\Platform\Definitions\Definition;
  */
 final readonly class AdminColumnsCsvExportService {
 
+	/** @param list<string> $keys @param array<string,mixed> $controls */
+	public static function pageAction( string $view, int $revision, array $keys, array $controls, int $position ): string {
+		return 'wpe_export_' . hash( 'sha256', json_encode( [ get_current_blog_id(), $view, $revision, $keys, $controls, $position ], JSON_THROW_ON_ERROR ) );
+	}
+
 	private const PAGE_SIZE             = 100;
 	private const MAX_ROWS              = 1000;
 	private const MAX_CURRENT_PAGE_SIZE = 100;
@@ -152,8 +157,18 @@ final readonly class AdminColumnsCsvExportService {
 		array $runtime,
 		ExecutionContext $context,
 	): string {
-		[$pageSize, $offset]    = $this->currentPageRuntime( $runtime );
-		$page                   = $this->readPage( $viewId, $controls, $pageSize, $offset, $context );
+		$continuation = $runtime['continuation'] ?? null;
+		unset( $runtime['continuation'] );
+		[$pageSize, $offset] = $this->currentPageRuntime( $runtime );
+		$position = 0;
+		if ( $continuation !== null ) {
+			if ( $offset !== 0 || $pageSize !== 100 || ! is_string( $continuation ) || ! preg_match( '/^([1-9][0-9]*):([a-zA-Z0-9]+)$/D', $continuation, $parts )
+				|| ! wp_verify_nonce( $parts[2], self::pageAction( $viewId, $expectedViewRevision, $selectedColumns, $controls, (int) $parts[1] ) ) ) {
+				throw new InvalidArgumentException( 'Expired or invalid export continuation.' );
+			}
+			$position = (int) $parts[1];
+		}
+		$page                   = $this->readPage( $viewId, $controls, $pageSize, $offset, $context, $position );
 		[$revision, , $columns] = $this->assertStablePage(
 			$page,
 			$viewId,
@@ -320,12 +335,13 @@ final readonly class AdminColumnsCsvExportService {
 		int $pageSize,
 		int $offset,
 		ExecutionContext $context,
+		int $position = 0,
 	): array {
 		$input              = $controls;
 		$input['page_size'] = $pageSize;
 		$input['offset']    = $offset;
 
-		$page = $this->reads->read( $viewId, $input, $context );
+		$page = $this->reads->read( $viewId, $input, $context, $position );
 		if ( ( $page['ok'] ?? null ) !== true ) {
 			$code = is_array( $page['error'] ?? null ) && is_string( $page['error']['code'] ?? null )
 				? $page['error']['code']

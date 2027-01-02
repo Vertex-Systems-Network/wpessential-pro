@@ -96,6 +96,61 @@ final readonly class RelationEdgeMutationService {
 		}
 	}
 
+	/** @return array{checked:int,missing:int,removed:int,next:string} */
+	public function scanOrphans( string $id, string $after, bool $repair, ExecutionContext $context ): array {
+		if ( $context->siteId !== get_current_blog_id() || ! current_user_can( 'manage_options' ) ) {
+			throw new RuntimeException( 'Administrator access required.' );
+		}
+		$revision = $repair ? $this->gateway->beginRelationMutation( $id ) : null;
+		try {
+			$payload = $this->mutationPayload( $id );
+			$rows = $this->gateway->scanPage( $id, $after );
+			$more = count( $rows ) > 100;
+			$missing = 0;
+			$removed = 0;
+			$last = '';
+			foreach ( array_slice( $rows, 0, 100 ) as $edge ) {
+				$last = $edge->edgeId;
+				$source = $edge->fromObjectId;
+				$target = $edge->toObjectId;
+				$goneFrom = self::missing( $payload['from']['object_type'], $source );
+				$goneTo = self::missing( $payload['to']['object_type'], $target );
+				if ( ! $goneFrom && ! $goneTo ) {
+					continue;
+				}
+				++$missing;
+				if ( ! $repair ) {
+					continue;
+				}
+				if ( ! $goneFrom ) {
+					$this->objects->assertCanMutate( $payload['from'], $source, $context, 'source' );
+					$this->assertMinimumAfterRemoval( $id, $source, $payload['bounds']['from_min'], 'source' );
+				}
+				if ( ! $goneTo ) {
+					$this->objects->assertCanMutate( $payload['to'], $target, $context, 'target' );
+					$this->assertMinimumAfterRemoval( $id, $target, $payload['bounds']['to_min'], 'target' );
+				}
+				if ( ! $this->gateway->deleteEdge( $id, $edge->edgeId ) ) {
+					throw new RuntimeException( 'Edge changed during repair.' );
+				}
+				++$removed;
+			}
+			if ( $revision !== null ) {
+				if ( $removed ) {
+					$this->gateway->completeRelationMutation( $id, $revision );
+				} else {
+					$this->gateway->rollbackRelationMutation();
+				}
+			}
+			return [ 'checked' => min( 100, count( $rows ) ), 'missing' => $missing, 'removed' => $removed, 'next' => $more ? $last : '' ];
+		} catch ( Throwable $error ) {
+			if ( $revision !== null ) {
+				$this->gateway->rollbackRelationMutation();
+			}
+			throw $error;
+		}
+	}
+
 	public function repairPost( string $id, int $post, ExecutionContext $context, string $kind = 'post' ): int {
 		if ( $context->siteId !== get_current_blog_id() || ! current_user_can( 'manage_options' ) || $post < 1 ) {
 			throw new RuntimeException( 'Repair requires site administrator access.' );

@@ -2169,7 +2169,7 @@ function wirePreview(
 				);
 				previewStatus.textContent = 'Server export ready. Page-only filters are excluded.';
 			} catch {
-				previewStatus.textContent = 'No file downloaded. Check access and saved revision, or narrow the server query below the offset limit.';
+				previewStatus.textContent = 'No file downloaded. Check access, saved revision and export session.';
 			} finally {
 				inFlight = false;
 				server.disabled = tools.disabled = false;

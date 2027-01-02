@@ -178,10 +178,18 @@ final class RelationAdminController {
 
 		try {
 			$operation = $this->requestString( INPUT_POST, 'operation' );
-			if ( ! in_array( $operation, [ 'connect', 'disconnect', 'bulk_connect', 'bulk_disconnect', 'bulk_replace', 'repair_post', 'repair_user', 'repair_comment', 'repair_term' ], true ) ) {
+			if ( ! in_array( $operation, [ 'connect', 'disconnect', 'bulk_connect', 'bulk_disconnect', 'bulk_replace', 'repair_post', 'repair_user', 'repair_comment', 'repair_term', 'scan_orphans', 'clean_orphans' ], true ) ) {
 				throw new RuntimeException( 'Relation edge operation is not supported.' );
 			}
 			$relationDefinitionId = $this->requestString( INPUT_POST, 'relation_definition_id' );
+			if ( in_array( $operation, [ 'scan_orphans', 'clean_orphans' ], true ) ) {
+				$repair = $operation === 'clean_orphans';
+				if ( ! $this->edges || ( $repair && $this->requestString( INPUT_POST, 'confirm_batch' ) !== 'yes' ) ) {
+					throw new RuntimeException( 'Repair requires confirmation and edge storage.' );
+				}
+				$report = $this->edges->scanOrphans( $relationDefinitionId, $this->requestString( INPUT_POST, 'scan_after' ), $repair, $this->uiContext() );
+				$this->redirect( 'saved', sprintf( __( 'Checked %1$d edges, found %2$d orphan edges, removed %3$d. %4$s', 'wpessential' ), $report['checked'], $report['missing'], $report['removed'], $report['next'] ? 'Next scan position ' . $report['next'] : 'End of scan.' ) );
+			}
 			$fromObjectId         = $this->positiveInteger(
 				$this->requestString( INPUT_POST, 'from_object_id' ),
 				'Relation source object id',
@@ -340,7 +348,7 @@ final class RelationAdminController {
 			echo '<option value="' . esc_attr( $id ) . '">' . esc_html( $title ) . '</option>';
 		}
 		echo '</select></td></tr>';
-		$this->numberRow( 'from_object_id', __( 'Source object ID', 'wpessential' ), null, 1 );
+		$this->numberRow( 'from_object_id', __( 'Source object ID (except scans)', 'wpessential' ), null, 1, true );
 		$this->numberRow( 'to_object_id', __( 'Target object ID (single operation)', 'wpessential' ), null, 1, true );
 		$this->selectRow(
 			'operation',
@@ -351,6 +359,8 @@ final class RelationAdminController {
 				'disconnect' => __( 'Disconnect', 'wpessential' ),
 				'bulk_connect' => __( 'Connect listed targets', 'wpessential' ),
 				'bulk_disconnect' => __( 'Disconnect listed targets', 'wpessential' ),
+				'scan_orphans' => __( 'Scan for orphan edges (read only)', 'wpessential' ),
+				'clean_orphans' => __( 'Find and remove orphan edges', 'wpessential' ),
 				'repair_comment' => __( 'Repair missing comment by ID in source box', 'wpessential' ),
 				'repair_user' => __( 'Repair missing user by ID in source box', 'wpessential' ),
 				'repair_term' => __( 'Repair missing term by ID in source box', 'wpessential' ),
@@ -358,6 +368,7 @@ final class RelationAdminController {
 				'bulk_replace' => __( 'Replace target set', 'wpessential' ),
 			]
 		);
+		echo '<tr><th><label for="wpe-scan-after">' . esc_html__( 'Scan after edge UUID (blank to start)', 'wpessential' ) . '</label></th><td><input id="wpe-scan-after" name="scan_after" class="regular-text"><p>Scan up to 100 edges per page. Use the position in the result for the next page.</p></td></tr>';
 		echo '<tr><th><label for="wpe-targets">' . esc_html__( 'Batch target IDs', 'wpessential' ) . '</label></th><td><input id="wpe-targets" name="target_ids" class="regular-text"></td></tr>';
 		echo '<tr><th><label for="wpe-expected">' . esc_html__( 'Current IDs for replacement', 'wpessential' ) . '</label></th><td><input id="wpe-expected" name="expected_ids" class="regular-text"><p><label><input type="checkbox" name="confirm_batch" value="yes"> ' . esc_html__( 'Confirm removal or replacement of connections', 'wpessential' ) . '</label></p></td></tr>';
 		echo '</tbody></table><p class="submit"><button type="submit" class="button">' . esc_html__( 'Apply connection change', 'wpessential' ) . '</button></p>';

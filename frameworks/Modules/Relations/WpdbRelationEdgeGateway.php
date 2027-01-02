@@ -359,6 +359,25 @@ final class WpdbRelationEdgeGateway {
 		return array_map( $this->hydrate( ... ), $this->database->getResults( $sql ) );
 	}
 
+	/** @return list<RelationEdge> */
+	public function scanPage( string $id, string $after ): array {
+		$this->assertUuid( $id, 'Relation definition id' );
+		if ( $after !== '' ) {
+			$this->assertUuid( $after, 'Scan position' );
+		}
+		$sql = $this->database->prepare(
+			"SELECT edge_id, relation_definition_id, from_object_id, to_object_id, created_at, updated_at
+			 FROM `{$this->tables->edges}`
+			 WHERE network_id = %d AND site_id = %d AND relation_definition_id = %s AND edge_id > %s
+			 ORDER BY edge_id ASC LIMIT 101",
+			$this->scope->networkId,
+			$this->storageSite( $id ),
+			$id,
+			$after,
+		);
+		return array_map( $this->hydrate( ... ), $this->database->getResults( $sql ) );
+	}
+
 	public function revision( string $relationDefinitionId ): int {
 		$this->assertUuid( $relationDefinitionId, 'Relation definition id' );
 		$sql = $this->database->prepare(

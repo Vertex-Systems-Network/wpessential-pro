@@ -70,6 +70,19 @@ final readonly class QueryReadConsumer implements QueryReadConsumerInterface {
 	}
 
 	public function read( array $request, ExecutionContext $context ): array {
+		return $this->executePage( $request, $context, 0 );
+	}
+
+	/** @param array<string,mixed> $request @return array<string,mixed> */
+	public function readExportPage( array $request, ExecutionContext $context, int $position ): array {
+		if ( $position < 0 || $position > PHP_INT_MAX - 100 || $position % 100 !== 0 || ( $request['page_size'] ?? null ) !== 100 || ( $request['offset'] ?? null ) !== 0 ) {
+			throw new InvalidArgumentException( 'Invalid export page position.' );
+		}
+		return $this->executePage( $request, $context, $position );
+	}
+
+	/** @param array<string,mixed> $request @return array<string,mixed> */
+	private function executePage( array $request, ExecutionContext $context, int $position ): array {
 		$sourceRef = is_string( $request['source_ref'] ?? null ) ? $request['source_ref'] : '';
 
 		try {
@@ -83,6 +96,9 @@ final readonly class QueryReadConsumer implements QueryReadConsumerInterface {
 			);
 		}
 
+		if ( $position > 0 ) {
+			$normalized['offset'] = $position;
+		}
 		$sourceRef  = $normalized['source_ref'];
 		$descriptor = $this->dataSources->find( $sourceRef );
 		if ( $descriptor === null ) {

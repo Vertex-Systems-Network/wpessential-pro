@@ -59,6 +59,12 @@ final readonly class AdminColumnsCsvExportAbilityHandler implements AbilityHandl
 		$controls     = $this->objectMap( $input['controls'], 'controls' );
 		$runtime      = $this->objectMap( $input['runtime'], 'runtime' );
 
+		$sequence = $runtime['sequence'] ?? false;
+		unset( $runtime['sequence'] );
+		if ( ! is_bool( $sequence ) || ( $sequence && ( ( $scopeRequest['scope'] ?? '' ) !== 'current_page' || ( $runtime['offset'] ?? null ) !== 0 || ( $runtime['page_size'] ?? null ) !== 100
+			|| ( $scopeRequest['respect_filters'] ?? false ) !== true || ( $scopeRequest['respect_sort'] ?? false ) !== true ) ) ) {
+			throw new InvalidArgumentException( 'Invalid export sequence.' );
+		}
 		$csv   = $this->exports->exportScoped(
 			$viewId,
 			$expectedViewRevision,
@@ -72,7 +78,13 @@ final readonly class AdminColumnsCsvExportAbilityHandler implements AbilityHandl
 			throw new InvalidArgumentException( 'Admin Columns CSV export output exceeds the bounded transport envelope.' );
 		}
 
+		$extra = [];
+		if ( $sequence ) {
+			$next = (int) ( $runtime['continuation'] ?? 0 ) + 100;
+			$extra['continuation'] = $next . ':' . wp_create_nonce( AdminColumnsCsvExportService::pageAction( $viewId, $expectedViewRevision, $scopeRequest['selected_columns'], $controls, $next ) );
+		}
 		return [
+			...$extra,
 			'contract_version' => self::CONTRACT_VERSION,
 			'content_type'     => self::CONTENT_TYPE,
 			'filename'         => self::FILENAME,

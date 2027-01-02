@@ -44,7 +44,7 @@ final readonly class AdminColumnsReadAdapter {
 	 * @param array<string,mixed> $input
 	 * @return array<string,mixed>
 	 */
-	public function read( string $viewId, array $input, ExecutionContext $context ): array {
+	public function read( string $viewId, array $input, ExecutionContext $context, int $exportPosition = 0 ): array {
 		$this->assertKnownKeys( $input, self::INPUT_KEYS, 'Admin Columns read input' );
 		$view = $this->views->get( $viewId );
 		$this->assertReadableView( $view );
@@ -101,7 +101,10 @@ final readonly class AdminColumnsReadAdapter {
 			$request['search'] = $input['search'];
 		}
 
-		$result = $this->query->read( $request, $context );
+		if ( $exportPosition && ! is_callable( [ $this->query, 'readExportPage' ] ) ) {
+			throw new RuntimeException( 'The source does not support export continuation.' );
+		}
+		$result = $exportPosition ? $this->query->readExportPage( $request, $context, $exportPosition ) : $this->query->read( $request, $context );
 		if ( ( $result['ok'] ?? false ) !== true ) {
 			return [
 				'contract_version' => self::CONTRACT_VERSION,
